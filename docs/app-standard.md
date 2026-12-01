@@ -304,7 +304,7 @@ app's scripts:
 ## Delivery
 
 One package, `@axelekwall/app-kit`, carries the standard to every app ([plan.md](plan.md)). Each
-app pins an exact release and upgrades by bumping it.
+app pins an exact release's tarball and upgrades by bumping it.
 
 - **Code:** the database adapters, runtime entry points, server middleware, auth and test
   helpers, imported from the package's subpaths. A module moves into the package once a second
@@ -345,7 +345,6 @@ app pins an exact release and upgrades by bumping it.
 ## Open
 
 - Who serves the SPA files ([UI](#ui)).
-- How the built package reaches apps: a tarball on each GitHub release, or npm.
 - How much layering the standard starts with.
 - Sharing between instances: an instance holds a `peer` key from another and reads a versioned
   peer API. Storing those keys needs one more HKDF purpose (`peer-secrets`) to encrypt them.

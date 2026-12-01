@@ -1,8 +1,8 @@
 /**
  * The version in package.json is releasable.
  *
- * `.github/workflows/release.yml` tags `v<version>` when a bump lands on main,
- * and refuses a version without its `## <version>` section in CHANGELOG.md. This
+ * `.github/workflows/release.yml` releases `v<version>` when a bump lands on
+ * main, and refuses a version without its `## <version>` section in CHANGELOG.md. This
  * catches the missing section in the release pull request instead.
  */
 

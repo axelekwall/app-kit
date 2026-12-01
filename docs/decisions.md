@@ -5,7 +5,7 @@ One entry per contested choice: what was picked and why. Agents add entries with
 
 ## D1 — A public package, delivered by tag
 
-**Date:** 2026-10-23 · **Status:** accepted
+**Date:** 2026-10-23 · **Status:** accepted · Amended by D18: delivered as a release tarball
 
 - **A package, not a project template.** One versioned package carries the shared code,
   configuration, CI workflow and agent workflow to every app. Copier and a template repository
@@ -111,7 +111,8 @@ One entry per contested choice: what was picked and why. Agents add entries with
 
 ## D6 — Releases are tagged by a workflow on the merged bump
 
-**Date:** 2026-10-23 · **Status:** accepted-by-default
+**Date:** 2026-10-23 · **Status:** accepted-by-default · Amended by D18: a GitHub release with
+the tarball
 
 - **`.github/workflows/release.yml`** runs on pushes to `main` that touch `package.json`. When
   the version is not `0.0.0` and `v<version>` does not exist, it tags the pushed commit with a
@@ -465,3 +466,33 @@ implements them, rewritten for the Workers direction and the client stack.
 - **The README stops pointing elsewhere**, and `AGENTS.md` reads the two documents here.
   `start-prompt.md`, the prompt for the first session of phase 0, is removed: later sessions
   resume from the plans' progress logs.
+
+## D18 — The built package ships as a tarball on each GitHub release
+
+**Date:** 2026-12-01 · **Status:** accepted (the owner's decision). Amends D1 and D6.
+
+With a build step (D13), a git dependency at a tag no longer works: git does not track `dist/`.
+The owner chose a tarball attached to each tagged GitHub release over publishing to npm.
+
+- **Apps depend on the release URL:**
+  `"@axelekwall/app-kit": "https://github.com/axelekwall/app-kit/releases/download/v<version>/app-kit-<version>.tgz"`.
+  pnpm records the tarball's integrity in the lockfile, so a changed file fails the install.
+  Still no registry, account or token (D1).
+- **`release.yml` builds what it releases.** On a merged bump its `build` job runs
+  `vp run verify:full`, which builds `dist/` and installs the packed package into a fixture app,
+  then packs the package as `app-kit-<version>.tgz` with the version's `CHANGELOG.md` section as
+  notes. Its `release` job downloads them and creates the GitHub release `v<version>` on the
+  merge commit. Creating the release creates the tag, which workflows still call `worker.yml` at
+  (D11). This replaces D6's lightweight tag with no release object.
+- **Only the job that runs no project code can write.** The build installs dependencies and runs
+  tests with a read-only token and no persisted credentials; the `release` job, with
+  `contents: write`, only downloads the artifact and calls `gh release create`. A compromised
+  dependency therefore cannot push a tag or replace an asset. The workflow decides from whether
+  the release exists, not the tag, so a tag without a release still gets one, and runs one at a
+  time.
+- **The package name stays `@axelekwall/app-kit`**, and `private` stays set so nothing publishes
+  it by accident. A later move to npm changes only each app's dependency spec, not its imports.
+- **The cost:** Dependabot and Renovate do not bump a URL dependency, which the apps already
+  ignore (D11), and an app upgrades by editing the URL. A release asset can be replaced by
+  anyone with write access; the lockfile's integrity check catches that, and GitHub's immutable
+  releases setting, which the owner can turn on, prevents it.
