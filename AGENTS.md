@@ -2,19 +2,20 @@
 
 The shared base for the owner's small personal apps: infrastructure code, configuration bases,
 the reusable CI workflow, and the agent workflow that `app-kit sync` writes into each app.
-Apps pin it as a git dependency at a tag. The first two are bikestack and homeflow, sibling
-checkouts in `~/dev` (`../bikestack`, `../homeflow`).
+Apps pin an exact release. The apps are bikestack, homeflow and wowget's admin, sibling checkouts
+in `~/dev` (`../bikestack`, `../homeflow`, `../wowget`).
 
 Read these when the task calls for them:
 
-- `../homelab/docs/app-kit-plan.md`: the plan. It covers what is shared, the package's exports,
-  sync, releases, and the phases. Until homelab's pull request #2 is merged, read it with
-  `git -C ../homelab show origin/docs/app-kit-plan:docs/app-kit-plan.md`.
-- `../homelab/docs/app-template.md`: the app standard this package implements.
+- `docs/app-standard.md`: the app standard this package implements.
+- `docs/plan.md`: what is shared and how, the package's exports, sync, releases, and the order
+  of work.
 - `docs/plans/`: the plan for the current phase, with its progress log.
 - `docs/decisions.md`: why each contested choice was made.
 - `../bikestack`: the source of the first release. Its code and tests are copied from there;
   read it, but change it only through a pull request in that repository.
+- `../wowget/service`: the reference for the Workers toolchain and CI. Read it; change it only
+  through a pull request there.
 
 ## This repository is public
 
@@ -47,8 +48,9 @@ The shared agent workflow is app-kit's own `template:agent-workflow` blocks in `
 `CLAUDE.md` and its managed files (D3), listed in the block's first section. Editing one here
 changes it for every app at the next release. `app-kit sync` (`src/cli/`) writes them into an
 app; `app-kit.json` holds the app's values, and `tests/app-kit.test.ts` fails on drift. When
-`app-kit.json` has `ci` values, sync also writes the app's `.github/workflows/ci.yml`, which
-calls the reusable workflow `.github/workflows/worker.yml` at the package's tag.
+`app-kit.json` has `ci` values, sync also writes the app's workflow (`.github/workflows/ci.yml`
+for an app at the root), which calls the reusable workflow `.github/workflows/worker.yml` at the
+package's tag.
 
 CI (`.github/workflows/ci.yml`) runs `verify:full` in a job named `verify`, the check branch
 protection on `main` requires, and runs `worker.yml` from the same commit with the deploy and
@@ -76,7 +78,7 @@ image jobs off.
 ## The shared workflow
 
 This block and the one in `CLAUDE.md` come from `@axelekwall/app-kit`
-(`github.com/axelekwall/app-kit`), a dev dependency pinned to a tag, with its managed files. At
+(`github.com/axelekwall/app-kit`), a dev dependency pinned to a release, with its managed files. At
 the repository root: `.githooks/pre-push`, `scripts/pr-reviews.ts`, `.claude/settings.json`, and
 a workflow for each app whose `app-kit.json` has `ci` values (`.github/workflows/ci.yml` for an
 app at the root, `<app>.yml` for one in a directory). In each app's directory, the one holding its
