@@ -4,18 +4,21 @@
  * The block is the first thing an agent reads and the last thing anyone
  * remembers to update. A command nobody documented is a command nobody runs,
  * and a documented command that no longer exists sends the reader after a
- * script that is not there. `bun test` is written as itself in the block,
- * because that is how it is run.
+ * script that is not there. Each line of the block runs one script with
+ * `vp run <script>`.
  *
  * Managed by app-kit: `app-kit sync` writes this file and a test fails when it
  * drifts. Change it in the app-kit repository.
  */
 
-import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 
-const ROOT = `${import.meta.dir}/..`
-const AGENTS = await Bun.file(`${ROOT}/AGENTS.md`).text()
-const PACKAGE = await Bun.file(`${ROOT}/package.json`).json()
+import { describe, expect, test } from "vite-plus/test"
+
+const ROOT = join(import.meta.dirname, "..")
+const AGENTS = readFileSync(join(ROOT, "AGENTS.md"), "utf8")
+const PACKAGE = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"))
 
 /** The script each line of the block invokes, in the order the block lists them. */
 function documentedCommands(markdown: string): string[] {
@@ -24,7 +27,7 @@ function documentedCommands(markdown: string): string[] {
 
   const commands: string[] = []
   for (const line of (block[1] ?? "").split("\n")) {
-    const invocation = /^bun (?:run )?([\w:-]+)/.exec(line.trim())
+    const invocation = /^vp run ([\w:-]+)/.exec(line.trim())
     if (invocation?.[1] !== undefined) commands.push(invocation[1])
   }
   return commands

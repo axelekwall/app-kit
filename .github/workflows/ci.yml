@@ -26,14 +26,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # Installs Vite+, the Node in .node-version and the pnpm in packageManager,
+      # then runs `vp install --frozen-lockfile`.
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
-          bun-version-file: .bun-version
+          node-version-file: .node-version
+          cache: true
+          run-install: |
+            args: ["--frozen-lockfile"]
 
-      - run: bun install --frozen-lockfile
-
-      # Biome, TypeScript and the tests: the commands used locally.
-      - run: bun run verify:full
+      # Format, lint, types and the tests: the commands used locally.
+      - run: vp run verify:full
 
   # The reusable workflow the apps call, run from this commit with the image
   # jobs off, so a change that breaks it fails here first. Its jobs report as

@@ -1,7 +1,7 @@
 # The apps' CI, called from each app's thin `ci.yml` at the same tag as the
 # package (`app-kit sync` writes that file from `app-kit.json`).
 #
-#   verify       `bun run verify:full`, the gate the app runs locally
+#   verify       `vp run verify:full`, the gate the app runs locally
 #   image-smoke  the app's Dockerfile built for amd64 and started the way the
 #                cluster starts it, then probed and stopped
 #   publish      on main, the arm64 image pushed to ghcr.io/<owner>/<app>,
@@ -49,15 +49,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # Installs Vite+, the Node in .node-version and the pnpm in packageManager,
+      # then runs `vp install --frozen-lockfile`.
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
-          bun-version-file: .bun-version
+          node-version-file: .node-version
+          cache: true
+          run-install: |
+            args: ["--frozen-lockfile"]
 
-      - run: bun install --frozen-lockfile
-
-      # Biome, TypeScript, the tests and the production build: the commands
+      # Format, lint, types, the tests and the production build: the commands
       # used locally.
-      - run: bun run verify:full
+      - run: vp run verify:full
 
   # The Dockerfile, checked on every run: the same file built for amd64, so it
   # runs on the runner, started the way the cluster starts it (read-only root,

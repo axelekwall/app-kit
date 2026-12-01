@@ -24,21 +24,22 @@ nothing from the apps' data. Code and docs here describe the shared standard onl
 ## Commands
 
 ```
-bun run setup            idempotent bootstrap: install, and activate the pre-push hook
-bun run verify           Biome + TypeScript + tests. The fast gate.
-bun run verify:full      the full gate, what CI runs. The same as verify until there is more
-bun run check            Biome, reporting only
-bun run check:fix        apply formatting and lint fixes
-bun run typecheck        types only (TypeScript 7's native compiler)
-bun test                 tests only
-bun run kit:sync         app-kit sync on this repository: rewrite the shared blocks and managed
+vp run setup             idempotent bootstrap: install, and activate the pre-push hook
+vp run verify            vp check (format, lint, types) + tests. The fast gate.
+vp run verify:full       the full gate, what CI runs. The same as verify until there is more
+vp run check             format, lint and type checks, reporting only
+vp run check:fix         apply formatting and lint fixes
+vp run test              tests only
+vp run kit:sync          app-kit sync on this repository: rewrite the shared blocks and managed
                          files from its own copies (a no-op unless app-kit.json changed)
 ```
 
-A test holds this block and `package.json` together. The Bun version is pinned in
-`.bun-version` (what CI installs), `packageManager` and `mise.toml`; a test holds the three
-equal. Run commands on the pinned Bun: if `bun --version` does not match `.bun-version` (an
-agent's shell often skips mise's activation), run them through `mise exec -- bun …`.
+A test holds this block and `package.json` together. Node is pinned in `.node-version` (what CI
+installs), `engines` (its major) and `mise.toml`, and pnpm in `packageManager` and `mise.toml`;
+`tests/toolchain.test.ts` holds them equal. Run commands on the pinned Node: if `node --version`
+does not match `.node-version` (an agent's shell often skips mise's activation), run them
+through `mise exec -- vp …`. `vp` is Vite+'s global command, installed once per machine; it
+hands over to the project's own Vite+ once `vp run setup` has installed it.
 
 The shared agent workflow is app-kit's own `template:agent-workflow` blocks in `AGENTS.md` and
 `CLAUDE.md` and its managed files (D3), listed in the block's first section. Editing one here
@@ -53,9 +54,10 @@ off.
 
 ## Rules
 
-- Bun only: never npm, npx, pnpm, yarn or node. No native npm modules.
-- TypeScript source, no build step. Shared code uses Web APIs. Bun APIs are allowed only in the
-  `sqlite`, `runtime`, `build` and `testing` exports and the `app-kit` command.
+- pnpm and Vite+ only: never npm, npx, yarn or Bun. No native modules in the package's own
+  dependencies; the toolchain's are fine.
+- TypeScript source. Shared code uses Web APIs, so it runs on Workers and on Node. Node APIs
+  are allowed only in the Node entry points, the `testing` export and the `app-kit` command.
 - Exact versions for every dependency. Hono, Drizzle and Zod are peer dependencies.
 - A change that apps must act on is listed under "Upgrade" in `CHANGELOG.md` for its release.
 - A release is a pull request that bumps `version` in `package.json` and adds its section to
@@ -74,12 +76,12 @@ off.
 This block and the one in `CLAUDE.md` come from `@axelekwall/app-kit`
 (`github.com/axelekwall/app-kit`), a dev dependency pinned to a tag, with its managed files:
 `.githooks/pre-push`, `scripts/pr-reviews.ts`, `.claude/settings.json`,
-`tests/agents-commands.test.ts`, `tests/bun-version.test.ts`, `tests/app-kit.test.ts`, and
-`.github/workflows/ci.yml` when `app-kit.json` has `ci` values. `bun run kit:sync` writes them,
+`tests/agents-commands.test.ts`, `tests/toolchain.test.ts`, `tests/app-kit.test.ts`, and
+`.github/workflows/ci.yml` when `app-kit.json` has `ci` values. `vp run kit:sync` writes them,
 and `tests/app-kit.test.ts` fails when one drifts: change them in app-kit, never here.
 `app-kit.json` holds this repository's own values: the permission entries it adds to the shared
-list, and the inputs of the reusable CI workflow. To upgrade, bump the tag, run `bun install`
-and `bun run kit:sync`, and follow the release's upgrade notes in app-kit's `CHANGELOG.md`. In
+list, and the inputs of the reusable CI workflow. To upgrade, bump the tag, run `pnpm install`
+and `vp run kit:sync`, and follow the release's upgrade notes in app-kit's `CHANGELOG.md`. In
 the app-kit repository itself these are its own files, and `kit:sync` rewrites them from those.
 
 ## Working agreement
@@ -132,17 +134,17 @@ Work arrives as stacks of pull requests: each targets the branch of the one belo
 first targets `main`. One logical change per pull request.
 
 **One worktree per stack**, created from an up-to-date `origin/main` for a new stack, or from
-its top branch when resuming one. Run `bun run setup`, then `bun run verify`, before changing
+its top branch when resuming one. Run `vp run setup`, then `vp run verify`, before changing
 anything. A worktree inside the repository, as Claude Code's
-native ones are, needs its own `bun run setup` even though commands seem to work without it:
-Bun walks up to the parent checkout's `node_modules` and runs on another checkout's
+native ones are, needs its own `vp run setup` even though commands seem to work without it:
+Node walks up to the parent checkout's `node_modules` and runs on another checkout's
 dependencies. Each pull request's branch starts from the one below it.
 
 For each pull request: implement → the browser check, for a change with a UI, or `curl`
-against the running dev server for one with an HTTP surface → `bun run verify:full` → review
+against the running dev server for one with an HTTP surface → `vp run verify:full` → review
 your own diff (correctness, the app contract, the rules above) → a fresh-context review →
-`bun run verify:full` again if the reviews changed anything → commit → push → open the pull
-request → update the plan's progress log. Run `bun run verify` before every commit, and commit
+`vp run verify:full` again if the reviews changed anything → commit → push → open the pull
+request → update the plan's progress log. Run `vp run verify` before every commit, and commit
 nothing that is red.
 
 **The fresh-context review.** After your own pass, hand the change's diff against the branch
@@ -155,10 +157,10 @@ with a one-line reason.
 
 No automated reviewer runs on pull requests, so your own pass and the fresh-context review are
 the only reviews before the owner's: make both real passes, not skims. Before handing over, run
-`bun scripts/pr-reviews.ts` across the stack: fix valid findings in the pull request they
+`node scripts/pr-reviews.ts` across the stack: fix valid findings in the pull request they
 belong to (restack with rebase and `--force-with-lease`), and answer invalid ones with a
-one-line reason. `bun scripts/pr-reviews.ts [<pr>…] [--all] [--json]` lists unresolved review
-threads for the named pull requests, or for every open one; `bun scripts/pr-reviews.ts reply
+one-line reason. `node scripts/pr-reviews.ts [<pr>…] [--all] [--json]` lists unresolved review
+threads for the named pull requests, or for every open one; `node scripts/pr-reviews.ts reply
 <thread-id> <body>` answers one.
 
 **The browser check.** Run the change in a browser against the worktree's own dev server and
@@ -200,13 +202,13 @@ request comment.
    stack, above).
 3. Read the progress log in the current plan under `docs/plans/`. Check the `Active:` line
    and take it over by updating it (one agent per stack).
-4. `bun scripts/pr-reviews.ts` for unanswered review threads.
-5. `bun run setup`, then `bun run verify` for a green baseline.
+4. `node scripts/pr-reviews.ts` for unanswered review threads.
+5. `vp run setup`, then `vp run verify` for a green baseline.
 6. Continue from the log's "Next" entry.
 
 ## Completion
 
-A change is done when `bun run verify:full` passes and you have seen the output, not when it
+A change is done when `vp run verify:full` passes and you have seen the output, not when it
 looks right. When you report, show the gate's output (its summary lines), not a statement that
 it passed. A pull request is done when CI says so. Say when a check failed, was skipped or was
 not run.

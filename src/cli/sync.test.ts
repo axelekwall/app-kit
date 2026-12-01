@@ -1,9 +1,14 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { chmod, mkdtemp, readdir, rm, stat } from "node:fs/promises"
+import { spawnSync } from "node:child_process"
+import { existsSync } from "node:fs"
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
+
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test"
+import { parse as parseYaml } from "yaml"
+
 import {
-  biomeJson,
+  formattedJson,
   ciWorkflow,
   drift,
   KIT_ROOT,
@@ -11,7 +16,7 @@ import {
   replaceBlock,
   SyncRefusal,
   sync,
-} from "./sync"
+} from "./sync.ts"
 
 const BLOCK = [
   "<!--",
@@ -24,8 +29,8 @@ const BLOCK = [
   "<!-- template:agent-workflow end -->",
 ].join("\n")
 
-const WORKFLOW = Bun.YAML.parse(
-  await Bun.file(join(KIT_ROOT, ".github/workflows/image.yml")).text(),
+const WORKFLOW = parseYaml(
+  await readFile(join(KIT_ROOT, ".github/workflows/image.yml"), "utf8"),
 ) as { on: { workflow_call: { inputs: Record<string, { required?: boolean }> } } }
 const INPUTS = WORKFLOW.on.workflow_call.inputs
 
@@ -36,15 +41,16 @@ type Caller = {
 let app: string
 
 async function write(path: string, content: string) {
-  await Bun.write(join(app, path), content)
+  await mkdir(dirname(join(app, path)), { recursive: true })
+  await writeFile(join(app, path), content)
 }
 
 async function read(path: string): Promise<string> {
-  return Bun.file(join(app, path)).text()
+  return readFile(join(app, path), "utf8")
 }
 
 async function kitBlock(path: string): Promise<string> {
-  const text = await Bun.file(join(KIT_ROOT, path)).text()
+  const text = await readFile(join(KIT_ROOT, path), "utf8")
   const start = text.indexOf("<!--\n  template:agent-workflow begin")
   const endMarker = "<!-- template:agent-workflow end -->"
   return text.slice(start, text.indexOf(endMarker) + endMarker.length)
@@ -77,12 +83,8 @@ describe("sync", () => {
     expect(agents).not.toContain("An old shared section.")
     expect(await read("CLAUDE.md")).toBe(`@AGENTS.md\n\n${await kitBlock("CLAUDE.md")}\n`)
 
-    for (const path of [
-      "scripts/pr-reviews.ts",
-      "tests/bun-version.test.ts",
-      ".githooks/pre-push",
-    ]) {
-      expect(await read(path)).toBe(await Bun.file(join(KIT_ROOT, path)).text())
+    for (const path of ["scripts/pr-reviews.ts", "tests/toolchain.test.ts", ".githooks/pre-push"]) {
+      expect(await read(path)).toBe(await readFile(join(KIT_ROOT, path), "utf8"))
     }
     expect((await stat(join(app, ".githooks/pre-push"))).mode & 0o111).not.toBe(0)
   })
@@ -95,26 +97,26 @@ describe("sync", () => {
     )
     await sync(app)
 
-    const kit = await Bun.file(join(KIT_ROOT, ".claude/settings.json")).json()
+    const kit = JSON.parse(await readFile(join(KIT_ROOT, ".claude/settings.json"), "utf8"))
     const synced = JSON.parse(await read(".claude/settings.json"))
     expect(synced.permissions.allow).toEqual([...kit.permissions.allow, "Bash(make *)"])
     expect(synced.permissions.ask).toEqual(kit.permissions.ask)
     expect(synced.permissions.deny).toEqual(kit.permissions.deny)
   })
 
-  test("lays the settings out as Biome formats them", async () => {
+  test("lays the settings out as the shared formatter does", () => {
     const value = {
       short: ["Bash(a *)", "Bash(b *)"],
       long: Array.from({ length: 12 }, (_, index) => `Bash(command-${index} *)`),
       empty: [],
     }
-    const biome = Bun.spawn(
-      [join(KIT_ROOT, "node_modules/.bin/biome"), "format", "--stdin-file-path=settings.json"],
-      { cwd: KIT_ROOT, stdin: new Blob([JSON.stringify(value)]), stdout: "pipe" },
+    const formatter = spawnSync(
+      join(KIT_ROOT, "node_modules/.bin/vp"),
+      ["fmt", "--stdin-filepath=settings.json"],
+      { cwd: KIT_ROOT, input: JSON.stringify(value), encoding: "utf8" },
     )
-    const [code, formatted] = await Promise.all([biome.exited, new Response(biome.stdout).text()])
-    expect(code).toBe(0)
-    expect(biomeJson(value)).toBe(formatted)
+    expect(formatter.status).toBe(0)
+    expect(formattedJson(value)).toBe(formatter.stdout)
   })
 
   test("leaves nothing to report afterwards, and a second sync writes nothing", async () => {
@@ -214,7 +216,7 @@ describe("ci.yml", () => {
   test("is written only when app-kit.json has ci values", async () => {
     await staleApp()
     await sync(app)
-    expect(await Bun.file(join(app, ".github/workflows/ci.yml")).exists()).toBe(false)
+    expect(existsSync(join(app, ".github/workflows/ci.yml"))).toBe(false)
 
     const config = JSON.parse(await read("app-kit.json"))
     await write("app-kit.json", JSON.stringify({ ...config, ci: { app: "bikestack" } }))
@@ -222,8 +224,8 @@ describe("ci.yml", () => {
   })
 
   test("calls the reusable workflow at the package's tag with inputs it declares", async () => {
-    const { version } = await Bun.file(join(KIT_ROOT, "package.json")).json()
-    const caller = Bun.YAML.parse(
+    const { version } = JSON.parse(await readFile(join(KIT_ROOT, "package.json"), "utf8"))
+    const caller = parseYaml(
       ciWorkflow(
         {
           app: "bikestack",
@@ -252,7 +254,7 @@ describe("ci.yml", () => {
   test("grants packages: write even with the image jobs off", () => {
     // GitHub refuses to start a caller that grants less than a called job asks
     // for, even when that job is skipped.
-    const caller = Bun.YAML.parse(ciWorkflow({ app: "homeflow", image: false }, "0.1.0")) as Caller
+    const caller = parseYaml(ciWorkflow({ app: "homeflow", image: false }, "0.1.0")) as Caller
     expect(caller.jobs.ci.permissions).toEqual({ contents: "read", packages: "write" })
     expect(caller.jobs.ci.with).toEqual({ app: "homeflow", image: false })
   })

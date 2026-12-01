@@ -1,5 +1,6 @@
-# For contributors who manage runtimes with mise: pins Bun for this directory,
-# over a global `bun = "latest"`. `.bun-version` is the source CI reads;
-# tests/bun-version.test.ts holds this, it and `packageManager` to one version.
+# For contributors who manage runtimes with mise: pins Node and pnpm for this
+# directory, over global versions. `.node-version` is the source CI reads;
+# tests/toolchain.test.ts holds this, it and `package.json` to the same versions.
 [tools]
-bun = "1.4.4"
+node = "26.13.1"
+pnpm = "12.23.0"

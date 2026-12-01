@@ -14,10 +14,13 @@
  * is a single one.
  */
 
-import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 
-const ROOT = `${import.meta.dir}/..`
-const SETTINGS = (await Bun.file(`${ROOT}/.claude/settings.json`).json()) as {
+import { describe, expect, test } from "vite-plus/test"
+
+const ROOT = join(import.meta.dirname, "..")
+const SETTINGS = JSON.parse(readFileSync(join(ROOT, ".claude/settings.json"), "utf8")) as {
   permissions: { allow: string[]; ask: string[]; deny: string[] }
 }
 
