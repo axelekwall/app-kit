@@ -7,7 +7,7 @@
  * dependency, `app-kit.json`, the markers, the toolchain pins and the bases by
  * package name. It runs the `app-kit` command, the managed tests sync writes
  * (the drift test imports `@axelekwall/app-kit/sync` from `node_modules`), and
- * `vp check` against the TypeScript base.
+ * `vp check` against the shared Vite+ configuration and the TypeScript base.
  *
  * Runs after `vp run build`, as the last step of `verify:full`.
  */
@@ -130,13 +130,10 @@ beforeAll(async () => {
   await write(
     "vite.config.ts",
     [
+      'import { fmt, lint } from "@axelekwall/app-kit/vite-plus"',
       'import { defineConfig } from "vite-plus"',
       "",
-      "export default defineConfig({",
-      "  fmt: { semi: false },",
-      "  lint: { options: { typeAware: true, typeCheck: true } },",
-      '  test: { include: ["tests/**/*.test.ts"] },',
-      "})",
+      'export default defineConfig({ fmt, lint, test: { include: ["tests/**/*.test.ts"] } })',
       "",
     ].join("\n"),
   )
@@ -178,6 +175,18 @@ describe("the built package in an app", () => {
     expect(tests.output).toContain("is in step with the installed app-kit")
     expect(tests.output).not.toContain("ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING")
     expect(tests.code).toBe(0)
+  })
+
+  test("formats to the shared Vite+ configuration", async () => {
+    // Oxfmt's default adds semicolons; the shared configuration leaves them out.
+    await write("src/semicolon.ts", "export const s = 1;\n")
+    try {
+      const check = run(VP, ["check", "src"], app)
+      expect(check.output).toContain("semicolon.ts")
+      expect(check.code).not.toBe(0)
+    } finally {
+      await rm(join(app, "src/semicolon.ts"))
+    }
   })
 
   test("type-checks against the TypeScript base by package name", async () => {

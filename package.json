@@ -20,6 +20,11 @@
   "type": "module",
   "exports": {
     "./tsconfig.json": "./config/tsconfig.base.json",
+    "./vite-plus": {
+      "app-kit-source": "./src/vite-plus.ts",
+      "types": "./dist/vite-plus.d.mts",
+      "default": "./dist/vite-plus.mjs"
+    },
     "./sync": {
       "app-kit-source": "./src/cli/sync.ts",
       "types": "./dist/sync.d.mts",
@@ -42,6 +47,9 @@
     "vite-plus": "catalog:",
     "vitest": "catalog:",
     "yaml": "2.9.1"
+  },
+  "peerDependencies": {
+    "vite-plus": "1.8.0"
   },
   "engines": {
     "node": ">=26"
