@@ -26,10 +26,12 @@ nothing from the apps' data. Code and docs here describe the shared standard onl
 ```
 vp run setup             idempotent bootstrap: install, and activate the pre-push hook
 vp run verify            vp check (format, lint, types) + tests. The fast gate.
-vp run verify:full       the full gate, what CI runs. The same as verify until there is more
+vp run verify:full       the full gate, what CI runs: verify, the build, and the built package
+                         installed into a fixture app and run on Node
 vp run check             format, lint and type checks, reporting only
 vp run check:fix         apply formatting and lint fixes
 vp run test              tests only
+vp run build             vp pack: the command and exports as JavaScript in dist/
 vp run kit:sync          app-kit sync on this repository: rewrite the shared blocks and managed
                          files from its own copies (a no-op unless app-kit.json changed)
 ```

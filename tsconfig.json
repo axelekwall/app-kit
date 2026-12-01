@@ -1,7 +1,12 @@
 {
   "extends": "./config/tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    // Declarations for dist/ come from Oxc, which needs exported types spelled out.
+    "declaration": true,
+    "isolatedDeclarations": true,
+    // app-kit's own tests import the package by name; this resolves it to the source.
+    "customConditions": ["app-kit-source"]
   },
   "include": ["src", "tests", "scripts", "vite.config.ts"]
 }
