@@ -187,7 +187,9 @@ through. The list keeps routine work prompt-free and now closes those forms.
   later flag.
 - **`bun *` stays.** Narrowing it to `bun run`, `bun test` and `bun install` would not contain
   anything, since any script can run any code; `bun publish` is denied, with its `mise exec`
-  form, because a deny rule does not match past `mise exec --`.
+  form, because a deny rule does not match past `mise exec --`. Since D12 the same reasoning
+  covers `pnpm *`, `vp *`, `vpx *` and `node *`, which replace the Bun entries; `pnpm publish`,
+  `vp pm publish` and `npm publish` are denied, each with its `mise exec` form.
 - **The matcher's limits.** The rules match the command text after Claude Code splits compound
   commands and strips wrappers such as `timeout`. They do not match `git -C . push`, combined
   short flags such as `-uf`, or a tag pushed by name, and they are not a security boundary;

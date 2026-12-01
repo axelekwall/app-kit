@@ -93,7 +93,7 @@ describe("sync", () => {
     await staleApp()
     await write(
       "app-kit.json",
-      JSON.stringify({ permissions: { allow: ["Bash(make *)", "Bash(bun *)"] } }),
+      JSON.stringify({ permissions: { allow: ["Bash(make *)", "Bash(pnpm *)"] } }),
     )
     await sync(app)
 

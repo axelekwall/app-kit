@@ -55,9 +55,12 @@ function outcome(command: string): Outcome {
 
 const EXPECTED: Record<Outcome, string[]> = {
   allow: [
-    "bun run verify:full",
-    "mise exec -- bun test",
-    "bun scripts/pr-reviews.ts reply PRRT_x 'Fixed in the commit above.'",
+    "vp run verify:full",
+    "vp check",
+    "pnpm install",
+    "mise exec -- pnpm install",
+    "mise exec -- vp test",
+    "node scripts/pr-reviews.ts reply PRRT_x 'Fixed in the commit above.'",
     "git push",
     "git push -u origin feat/x",
     "git push --force-with-lease",
@@ -113,8 +116,12 @@ const EXPECTED: Record<Outcome, string[]> = {
     "git switch --no-track -C main origin/main",
     "git checkout -b feat/x -f",
     "gh pr comment 12 --delete-last",
-    "bun publish",
-    "mise exec -- bun publish --dry-run",
+    "pnpm publish",
+    "pnpm publish --dry-run",
+    "vp pm publish",
+    "npm publish",
+    "mise exec -- pnpm publish --dry-run",
+    "mise exec -- vp pm publish",
   ],
   prompt: ["git stash", "git stash pop", "gh pr merge 12", "gh pr close 12", "git tag v1.0.0"],
 }

@@ -2,9 +2,14 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(bun *)",
-      "Bash(bunx biome *)",
-      "Bash(mise exec -- bun *)",
+      "Bash(pnpm *)",
+      "Bash(vp *)",
+      "Bash(vpx *)",
+      "Bash(node *)",
+      "Bash(mise exec -- pnpm *)",
+      "Bash(mise exec -- vp *)",
+      "Bash(mise exec -- vpx *)",
+      "Bash(mise exec -- node *)",
       "Bash(git status *)",
       "Bash(git log *)",
       "Bash(git diff *)",
@@ -72,8 +77,12 @@
       "Bash(git checkout -b * -f *)",
       "Bash(git checkout -b *--force*)",
       "Bash(gh pr comment *--delete-last*)",
-      "Bash(bun publish *)",
-      "Bash(mise exec -- bun publish *)"
+      "Bash(pnpm publish *)",
+      "Bash(vp pm publish *)",
+      "Bash(npm publish *)",
+      "Bash(mise exec -- pnpm publish *)",
+      "Bash(mise exec -- vp pm publish *)",
+      "Bash(mise exec -- npm publish *)"
     ]
   }
 }
