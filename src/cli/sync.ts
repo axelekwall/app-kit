@@ -56,7 +56,7 @@ const CI_FILE = ".github/workflows/ci.yml"
 
 const KIT_REPOSITORY = "axelekwall/app-kit"
 
-const CI_REUSABLE = ".github/workflows/image.yml"
+const CI_REUSABLE = ".github/workflows/worker.yml"
 
 const BEGIN = /<!--\s*template:agent-workflow begin[\s\S]*?-->/g
 const END = /<!--\s*template:agent-workflow end\s*-->/g
@@ -239,7 +239,7 @@ export function ciWorkflow(ci: CiConfig, version: string): string {
     "  pull_request:",
     "",
     "# A newer push to a pull request supersedes its in-flight run. Runs on main are",
-    "# never cancelled, so every merge gets its image.",
+    "# never cancelled, so every merge gets its deploy.",
     "concurrency:",
     "  group: ${{ github.workflow }}-${{ github.ref }}",
     "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
@@ -253,9 +253,11 @@ export function ciWorkflow(ci: CiConfig, version: string): string {
     "    # GitHub refuses to start a caller that grants less than a called job asks",
     "    # for, on pull requests too and even when the job is skipped, so this grant",
     "    # covers publish's packages: write whether or not the image jobs run.",
+    "    # The Cloudflare token and account id reach the deploy steps by name.",
     "    permissions:",
     "      contents: read",
     "      packages: write",
+    "    secrets: inherit",
     "    with:",
     ...inputs
       .filter(([, value]) => value !== undefined)

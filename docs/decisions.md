@@ -348,3 +348,50 @@ Node does not strip types inside `node_modules`, so the TypeScript source and `.
 - **Vite+ can no longer read these blocks without running the config.** It then loads the
   config through Vite, which `vp check` does by itself. The consumer test shows an app's
   `vp check` picking up both blocks from the installed package.
+
+## D15 — `worker.yml` replaces `image.yml`
+
+**Date:** 2026-12-01 · **Status:** accepted-by-default (its shape is the owner's decision in
+issue #16)
+
+The reusable workflow follows wowget's service CI: the gate, a deploy dry run of the build it
+made, and on `main` the D1 migrations, then a deploy of that same build. The standalone image
+is opt-in.
+
+- **One job for the gate and the deploy.** The dry run and the deploy use the files the gate
+  built, so nothing is rebuilt between the check and the upload. Splitting them into jobs would
+  need an artifact upload and download for no gain.
+- **The steps are the app's scripts, by name:** `verify:full` (the gate, including the build),
+  `deploy:check` (`cf deploy --prebuilt --dry-run`), `migrate:remote` and `deploy:prebuilt`. The
+  workflow does not know what they run, so an app on `cf`'s next release, or with an extra step,
+  changes its scripts and not the workflow. The names come from wowget's service, apart from
+  `verify:full`, which is the apps' gate. What `migrate:remote` runs is the migration standard's
+  (#17).
+- **Migrations before the deploy**, as wowget does: the standard allows only migrations the
+  running Worker tolerates, so the old Worker keeps working until the new one is live. If the
+  deploy fails, the schema is ahead of the code, which those migrations allow.
+- **Inputs:** `app`, `working-directory` (default `.`), `deploy` (default on; off runs the gate
+  and nothing that needs Cloudflare), `image` (default off), `time-zone`, `variables`, and the
+  smoke test's two values from D5. `variables` takes `NAME=value` lines into the job's
+  environment, so an app passes values its `cloudflare.config.ts` reads, such as a database id
+  from the caller's `vars`, without the workflow naming them. A line that is not `NAME=value`
+  fails the job.
+- **Secrets by name:** `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, both optional. The
+  generated caller passes `secrets: inherit`. The token is only given to the migration and
+  deploy steps on `main`; a pull request, from a fork included, runs the gate and the dry run
+  without it, as wowget's does.
+- **The image job builds the Dockerfile itself.** With Bun, the workflow cross-compiled a binary
+  and the Dockerfile copied it. A Node image builds in its Dockerfile, so the workflow only runs
+  `docker build`: amd64 for the smoke test, arm64 for the push. QEMU is set up for the arm64
+  build; a Dockerfile whose build stage runs on `$BUILDPLATFORM` does not need it. The smoke test
+  is D5's, against the standalone target's contract.
+- **Actions stay pinned by commit**, as in `image.yml`, with `setup-vp` and `setup-qemu-action`
+  added.
+- **Not exercised here.** app-kit has no Worker and no Dockerfile, so its own CI runs the
+  workflow with `deploy` and `image` off. The dry run, the migrations, the deploy and the image
+  jobs first run in an app's adoption pull request, as the image jobs did in bikestack's.
+- **The generated `ci.yml` calls `worker.yml`** and passes `secrets: inherit`. Its `image`
+  input now defaults to off, where `image.yml`'s defaulted to on, and `deploy` defaults to on, so
+  an app moving from `image.yml` needs the four scripts or `"deploy": false`. The release's
+  upgrade notes say so. Sync's handling of the new
+  inputs, a working directory and several apps is the next pull request.
