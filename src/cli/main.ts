@@ -11,7 +11,12 @@ import { type Drift, drift, SyncRefusal, sync } from "./sync.ts"
 const USAGE = "Usage: app-kit <sync|check>"
 
 function describe(change: Drift): string {
-  const what = { missing: "missing", content: "differs", mode: "not executable" }[change.reason]
+  const what = {
+    missing: "missing",
+    content: "differs",
+    mode: "not executable",
+    stale: "no longer written (sync removes it)",
+  }[change.reason]
   return `  ${change.path}: ${what}`
 }
 

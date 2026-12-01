@@ -395,3 +395,52 @@ is opt-in.
   an app moving from `image.yml` needs the four scripts or `"deploy": false`. The release's
   upgrade notes say so. Sync's handling of the new
   inputs, a working directory and several apps is the next pull request.
+
+## D16 — Sync works on the repository, which may hold several apps
+
+**Date:** 2026-12-01 · **Status:** accepted-by-default (an app in a subdirectory is the
+owner's requirement in issue #16)
+
+wowget will hold an app-kit Worker in `admin/` beside its `service/` Worker and a PowerShell
+client. So an app is a directory with an `app-kit.json`, and a repository may hold several.
+
+- **The repository is the unit.** `sync` and `check` find the repository root (the nearest
+  directory above with a `.git`, or the starting directory without one) and every
+  `app-kit.json` under it, skipping `node_modules`, `dist` and dot directories. Run from the
+  root or from any app, they do the same thing, so the drift test in each app checks the whole
+  repository.
+- **Root files and app files.** The agent workflow belongs to the repository: the blocks in the
+  root `AGENTS.md` and `CLAUDE.md`, `.githooks/pre-push`, `scripts/pr-reviews.ts`,
+  `.claude/settings.json` and the workflows sit at the root. The managed tests sit in each app,
+  which runs them with its own Vitest. Git runs hooks from the root, so `core.hooksPath
+  .githooks` from an app's `setup` still finds the hook.
+- **One settings file for all apps.** Its allow list is the shared list with every app's extra
+  entries appended, in the order the apps sort, each once. Writing one app's list would undo the
+  other's.
+- **A workflow per app.** An app at the root keeps `.github/workflows/ci.yml`, named `ci`, as
+  before. An app in a directory gets `.github/workflows/<app>.yml`, named after it, triggered
+  only by changes under its directory or to the file itself, and calling `worker.yml` with that
+  `working-directory`. Two apps that would write one file are refused. The concurrency group is
+  the workflow name and the ref, so each app's deploys queue separately.
+- **New `ci` keys:** `deploy` and `variables`, passed through to `worker.yml`. `variables` is an
+  object of environment names to one-line strings, usually `${{ vars.X }}` expressions, written
+  as the input's `NAME=value` lines.
+- **The command block of an app in a directory** lives in an `AGENTS.md` in that directory,
+  which `tests/agents-commands.test.ts` reads and names when it is missing. Codex reads nested
+  `AGENTS.md` files after the root's; Claude Code reads nested `CLAUDE.md` files, so the app
+  also has a `CLAUDE.md` holding `@AGENTS.md`. `tests/toolchain.test.ts` checks `mise.toml`
+  only where the app has one.
+- **Edges.** Outside a git checkout (an archive or a build context), the root is the highest
+  directory above whose `AGENTS.md` holds the shared block, so an app's drift test still finds
+  it. The search for apps does not enter a nested repository. An app's directory may hold only
+  letters, digits, `.`, `_`, `-` and `/`, since it goes into the workflow's paths filter. Each
+  app's filter also lists the shared root files, so a change to those alone is still checked.
+- **Sync only replaces its own workflows.** A workflow it generates starts with a "Managed by
+  app-kit" line. It refuses to overwrite a file at its path without that line (wowget has
+  hand-written workflows), and it reports and removes a generated workflow no app writes any
+  more, after an app is renamed or loses its `ci`.
+- **One app-kit version per repository.** Each app's drift test checks the whole repository
+  against its own installed app-kit, so two apps on different versions fail each other's test.
+  The adoption notes say to bump them together.
+- **A path-filtered workflow reports no checks** for a change outside its directory, so a branch
+  protection rule cannot require its checks. The apps have no branch protection today.

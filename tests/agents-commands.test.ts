@@ -11,12 +11,16 @@
  * drifts. Change it in the app-kit repository.
  */
 
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { describe, expect, test } from "vite-plus/test"
 
 const ROOT = join(import.meta.dirname, "..")
+if (!existsSync(join(ROOT, "AGENTS.md"))) {
+  // An app in a subdirectory keeps its own command block beside its package.json.
+  throw new Error(`No AGENTS.md beside ${join(ROOT, "package.json")} to hold its command block.`)
+}
 const AGENTS = readFileSync(join(ROOT, "AGENTS.md"), "utf8")
 const PACKAGE = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"))
 
