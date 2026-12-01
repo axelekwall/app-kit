@@ -33,9 +33,10 @@ The Workers direction (#16, D12 to D18).
 
 ### Permission changes
 
-None yet. `.claude/settings.json` still allows `bun *` and denies `bun publish`, so `pnpm`, `vp`
-and `node` commands prompt. Changing the list is the owner's decision; the stack summary on the
-v0.2 pull requests proposes one.
+- `Bash(pnpm *)`, `Bash(vp *)`, `Bash(vpx *)` and `Bash(node *)`, each with its `mise exec --`
+  form, replace `Bash(bun *)`, `Bash(bunx biome *)` and `Bash(mise exec -- bun *)`.
+- `pnpm publish`, `vp pm publish` and `npm publish` are denied, each with its `mise exec --` form,
+  in place of `bun publish`.
 
 ### Upgrade
 
