@@ -785,9 +785,13 @@ Inside D21, for `app-kit d1-data`:
   cannot half-apply. It applies the rows in one transaction and rolls back on a broken
   reference, or when any table's count differs from D1's own `count(*)`.
 - **A push checks every table's count on D1 afterwards** through the query endpoint. D1 has no
-  rollback for an import; a mismatch is reported with Time Travel as the way back. The import
-  poll takes `success` without a `status`, and D1's "Not currently importing anything.", as
-  done, as Cloudflare's tutorial does; the count check is what decides.
+  rollback for an import; a mismatch is reported with Time Travel as the way back.
+- **The API calls follow Wrangler's `d1 execute --file` and `d1 export`**: both poll until
+  `status` is `complete` and fail on `success: false` or `status: "error"`; an export's
+  download is the completed answer's `result.signed_url`; an `init` without `upload_url`
+  means D1 already holds the upload and is processing it. A pull exports only the app's
+  tables, and refuses a schema with virtual tables, since D1 cannot export a database that has
+  them.
 - **Tested against a local stand-in** for the API, built from Cloudflare's documented import
   and export flows. It has not run against D1; its first run is an app's first move.
 

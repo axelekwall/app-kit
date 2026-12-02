@@ -61,6 +61,9 @@ class FakeD1 {
   base = ""
   uploaded = ""
   imports = 0
+  /** Whether init finds the upload already there. */
+  cached = false
+  exportedTables: string[] = []
 
   readonly path: string
 
@@ -98,27 +101,58 @@ class FakeD1 {
             file.close()
           }
         } else if (url.endsWith("/import")) {
-          if (input.action === "init") ok({ upload_url: `${this.base}/upload`, filename: "f.sql" })
-          else if (input.action === "ingest") {
-            const file = new DatabaseSync(this.path)
-            try {
-              // One transaction, so the dump's deferred foreign keys hold until its end.
-              file.exec(`BEGIN; ${this.uploaded}; COMMIT;`)
-              this.imports++
-            } catch (error) {
-              send(400, { success: false, errors: [{ message: String(error) }] })
-              return
-            } finally {
-              file.close()
-            }
-            ok({ at_bookmark: "b1", status: "active", success: true })
-          } else ok({ success: true, status: "complete", at_bookmark: "b2" })
+          if (input.action === "init" && this.cached) {
+            // D1 already holds this upload, and answers as a poll.
+            this.#ingest(this.uploaded, send)
+            ok({ success: true, status: "active", at_bookmark: "b1", type: "import" })
+          } else if (input.action === "init") {
+            ok({ upload_url: `${this.base}/upload`, filename: "f.sql" })
+          } else if (input.action === "ingest") {
+            if (!this.#ingest(this.uploaded, send)) return
+            ok({ success: true, status: "active", at_bookmark: "b1", type: "import" })
+          } else {
+            ok({
+              success: true,
+              status: "complete",
+              at_bookmark: "b2",
+              type: "import",
+              result: { num_queries: 1, final_bookmark: "b2", meta: {} },
+            })
+          }
         } else if (url.endsWith("/export")) {
-          if (input.current_bookmark === undefined) ok({ status: "active", at_bookmark: "e1" })
-          else ok({ status: "complete", signed_url: `${this.base}/download`, filename: "d.sql" })
+          this.exportedTables = (
+            input as unknown as { dump_options: { tables: string[] } }
+          ).dump_options.tables
+          if (input.current_bookmark === undefined) {
+            ok({ success: true, status: "active", at_bookmark: "e1", type: "export" })
+          } else {
+            // The documented shape: the download is in the poll answer's own result.
+            ok({
+              success: true,
+              status: "complete",
+              at_bookmark: "e2",
+              type: "export",
+              result: { filename: "d.sql", signed_url: `${this.base}/download` },
+            })
+          }
         } else send(404, { success: false })
       })
     })
+  }
+
+  /** Runs an upload in one transaction, so the dump's deferred foreign keys hold until its end. */
+  #ingest(sql: string, send: (status: number, value: unknown) => void): boolean {
+    const file = new DatabaseSync(this.path)
+    try {
+      file.exec(`BEGIN; ${sql}; COMMIT;`)
+      this.imports++
+      return true
+    } catch (error) {
+      send(400, { success: false, errors: [{ message: String(error) }] })
+      return false
+    } finally {
+      file.close()
+    }
   }
 
   /** Rows in the shape of D1's data-only export, its bookkeeping included. */
@@ -178,6 +212,18 @@ describe("d1-data", () => {
     expect(rowsOf(fake.path)).toEqual(rowsOf(source))
   })
 
+  test("push goes on when D1 already holds the upload", async () => {
+    const source = migratedFile("app.sqlite", ROWS)
+    fake = new FakeD1(migratedFile("d1.sqlite"))
+    const api = await fake.start()
+    const file = new DatabaseSync(source, { readOnly: true })
+    fake.uploaded = dumpRows(file)
+    file.close()
+    fake.cached = true
+    await pushData(source, api)
+    expect(rowsOf(fake.path)).toEqual(rowsOf(source))
+  })
+
   test("push refuses a D1 database that has rows, and imports nothing", async () => {
     const source = migratedFile("app.sqlite", ROWS)
     fake = new FakeD1(migratedFile("d1.sqlite", "INSERT INTO list VALUES ('x', 'x', NULL);"))
@@ -192,10 +238,19 @@ describe("d1-data", () => {
     const target = migratedFile("app.sqlite")
     const moved = await pullData(target, await fake.start())
     expect(moved.get("item")).toBe(3)
+    expect(fake.exportedTables).toEqual(["item", "list"])
     expect(rowsOf(target)).toEqual(rowsOf(fake.path))
     const file = new DatabaseSync(target, { readOnly: true })
     expect(file.prepare("SELECT count(*) AS n FROM d1_migrations").get()?.n).toBe(2)
     file.close()
+  })
+
+  test("pull refuses a schema with virtual tables, which D1 cannot export", async () => {
+    fake = new FakeD1(migratedFile("d1.sqlite", ROWS))
+    const target = migratedFile("app.sqlite", "CREATE VIRTUAL TABLE search USING fts5(body);")
+    await expect(pullData(target, await fake.start())).rejects.toThrow(
+      "D1 cannot export a database with virtual tables (search)",
+    )
   })
 
   test("pull writes nothing when the rows break a reference", async () => {
