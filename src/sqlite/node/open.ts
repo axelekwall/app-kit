@@ -324,8 +324,14 @@ export function preMigrationCopies(path: string): string[] {
   const extension = extname(path)
   const prefix = `${basename(path, extension)}.before-`
   const pattern = /-(\d+)$/
+  // Only names copyBeside writes: <stem>.before-<folder>-<ms><extension>.
   return readdirSync(dirname(path))
-    .filter((name) => name.startsWith(prefix) && name.endsWith(extension))
+    .filter(
+      (name) =>
+        name.startsWith(prefix) &&
+        name.endsWith(extension) &&
+        /^.+-\d+$/.test(name.slice(prefix.length, name.length - extension.length)),
+    )
     .map((name) => ({ name, stamp: Number(pattern.exec(basename(name, extension))?.[1] ?? 0) }))
     .toSorted((a, b) => b.stamp - a.stamp)
     .map((copy) => join(dirname(path), copy.name))

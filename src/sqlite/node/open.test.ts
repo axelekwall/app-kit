@@ -117,6 +117,8 @@ describe("pending migrations", () => {
     }))
     openAndClose([NOTE])
     run("INSERT INTO note VALUES ('n1', 'kept')")
+    // The owner's own file with a similar name is not a copy, and is never pruned.
+    writeFileSync(join(directory, "app.before-upgrade.sqlite"), "mine")
     for (let count = 1; count <= steps.length; count++) {
       openAndClose([NOTE, ...steps.slice(0, count)], { now: () => count, copiesKept: 2 })
     }
@@ -124,6 +126,7 @@ describe("pending migrations", () => {
       "app.before-20260101000104_step-5.sqlite",
       "app.before-20260101000103_step-4.sqlite",
     ])
+    expect(existsSync(join(directory, "app.before-upgrade.sqlite"))).toBe(true)
   })
 })
 
