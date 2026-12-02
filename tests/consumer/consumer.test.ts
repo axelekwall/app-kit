@@ -92,6 +92,7 @@ beforeAll(async () => {
         devDependencies: {
           "@axelekwall/app-kit": `file:../${tarball}`,
           "@types/node": KIT.devDependencies["@types/node"],
+          "drizzle-orm": KIT.devDependencies["drizzle-orm"],
           "vite-plus": "catalog:",
           vitest: "catalog:",
         },
@@ -138,6 +139,25 @@ beforeAll(async () => {
     ].join("\n"),
   )
   await write("src/ok.ts", 'export const first = (values: string[]) => values[0] ?? ""\n')
+  await write(
+    "src/sqlite.ts",
+    [
+      'import { DatabaseSync } from "node:sqlite"',
+      "",
+      'import { constraintViolationOf, type AppDatabase } from "@axelekwall/app-kit/sqlite"',
+      "",
+      "export type Database = AppDatabase",
+      "",
+      'const file = new DatabaseSync(":memory:")',
+      'file.exec("CREATE TABLE t (id TEXT PRIMARY KEY)")',
+      "try {",
+      "  file.exec(\"INSERT INTO t VALUES ('a'), ('a')\")",
+      "} catch (error) {",
+      "  console.log(JSON.stringify(constraintViolationOf(error)?.kind))",
+      "}",
+      "",
+    ].join("\n"),
+  )
 
   const install = run(VP, ["install", "--prefer-offline"], app)
   if (install.code !== 0) throw new Error(`install failed: ${install.output}`)
@@ -175,6 +195,30 @@ describe("the built package in an app", () => {
     expect(tests.output).toContain("is in step with the installed app-kit")
     expect(tests.output).not.toContain("ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING")
     expect(tests.code).toBe(0)
+  })
+
+  test("runs /sqlite on Node, with the app's drizzle-orm", () => {
+    const sqlite = run(process.execPath, ["src/sqlite.ts"], app)
+    expect(sqlite.output).toBe('"primary-key"\n')
+    expect(sqlite.code).toBe(0)
+  })
+
+  test("keeps /sqlite free of Node and Workers modules, chunks included", async () => {
+    const dist = join(app, "node_modules/@axelekwall/app-kit/dist")
+    const seen = new Set<string>()
+    const runtime: string[] = []
+    const pending = ["sqlite.mjs"]
+    for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+      if (seen.has(file)) continue
+      seen.add(file)
+      const source = await readFile(join(dist, file), "utf8")
+      for (const [, specifier = ""] of source.matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)) {
+        if (specifier.startsWith("./")) pending.push(join(dirname(file), specifier))
+        else if (/^(node:|cloudflare:)/.test(specifier)) runtime.push(`${file}: ${specifier}`)
+      }
+    }
+    expect(seen.size).toBeGreaterThan(0)
+    expect(runtime).toEqual([])
   })
 
   test("formats to the shared Vite+ configuration", async () => {
