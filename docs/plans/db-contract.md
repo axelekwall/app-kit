@@ -341,11 +341,12 @@ export function d1Database<R extends AnyRelations>(
 ```ts
 /**
  * The contract over an open file: Drizzle's proxy driver with the node-sqlite codecs,
- * bigints read as such, and batches in BEGIN IMMEDIATE … COMMIT.
+ * integers read as bigints and returned as numbers, as D1 returns them, and batches in
+ * BEGIN IMMEDIATE … COMMIT.
  */
 export function nodeDatabase<R extends AnyRelations>(
   file: DatabaseSync,
-  config?: { relations?: R },
+  config?: { relations?: R; logger?: Logger },
 ): AppDatabase<R> & { close(): void }
 
 export interface Migration {
@@ -370,8 +371,9 @@ export function applyMigrations(file: DatabaseSync, migrations: readonly Migrati
 export function openDatabase(path: string, options: OpenOptions): OpenResult
 ```
 
-`applyMigrations` compares `foreign_key_check` before and after each migration, so a
-violation already in a file does not block later migrations. D1 has no such check inside the
+`applyMigrations` compares `foreign_key_check` before and after each migration, counted per
+foreign key, so a violation already in a file does not block later migrations, even through a
+rebuild that renumbers its rows. D1 has no such check inside the
 apply; `worker.yml` runs `PRAGMA foreign_key_check` after applying instead (D20).
 
 `openDatabase` keeps bikestack's steps and refusals, adapted:
@@ -703,5 +705,7 @@ Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #2
 - 2026-12-02: rebased on 0.2.0. The remote D1 check ran against a throwaway database, which was
   deleted afterwards; every result matched workerd, and error recognition no longer assumes
   the message starts with `D1_ERROR: `. Next: implementation.
-- 2026-12-02: implementation started, as the stack above. PR 1, `/sqlite`'s core (D22). Next:
-  PR 2, `/sqlite/node`.
+- 2026-12-02: implementation started, as the stack above. PR 1 (#30), `/sqlite`'s core (D22).
+  Next: PR 2, `/sqlite/node`.
+- 2026-12-02: PR 2, `/sqlite/node` (D23). Next: PR 3, `/sqlite/d1` and the behaviour suite on
+  workerd and Node.

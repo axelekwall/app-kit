@@ -38,7 +38,8 @@ tarball, which apps install by URL (D18); npm stays possible later without chang
 | `/tsconfig.json` | The TypeScript base | | 0.1 |
 | `/sync`, `bin: app-kit` | `sync` and `check` (D4, D16) | Node | 0.1 |
 | `/sqlite` | The database contract: `AppDatabase`, constraint recognition, the revision guard, chunking, the migration order ([#17](https://github.com/axelekwall/app-kit/issues/17), [plan](plans/db-contract.md)) | Workers, Node | Unreleased |
-| `/sqlite/d1`, `/sqlite/node`, `/sqlite/testing`, `/sqlite/vitest` | The D1 and `node:sqlite` adapters, the migration applier, the open lifecycle, the behaviour suite, test helpers (#17) | Workers or Node, by export | Planned |
+| `/sqlite/node` | `nodeDatabase`, `readMigrations`, `applyMigrations` (#17) | Node | Unreleased |
+| `/sqlite/d1`, `/sqlite/testing`, `/sqlite/vitest` | The D1 adapter, the open lifecycle, the behaviour suite, test helpers (#17) | Workers or Node, by export | Planned |
 | `/runtime` | A Workers entry point; a Node entry point with config parsing and refusals, the listener, SIGTERM shutdown, the dev port and static files | Workers, Node | Planned |
 | `/server` | Host check, `/healthz`, request logs, `frame-ancestors` | Web APIs, Hono | Planned |
 | `/auth` | HKDF purposes, keys, sessions, scopes, middleware, sign-in and Access pages, table definitions, mountable under a path ([#18](https://github.com/axelekwall/app-kit/issues/18)) | Web Crypto, Hono JSX | Planned |
