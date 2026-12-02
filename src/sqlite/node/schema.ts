@@ -114,7 +114,8 @@ function describeTable(file: DatabaseSync, name: string, sql: string): string {
       const ordered = rows.toSorted((a, b) => Number(a.seq) - Number(b.seq))
       const from = ordered.map((row) => String(row.from))
       const pairs = ordered.map((row) => `${String(row.from)}→${String(row.to)}`)
-      const deferrable = clauses.deferrable.get(columnsKey(from)) ?? "not deferrable"
+      const deferrable =
+        clauses.deferrable.get(foreignKeyKey(from, String(first.table))) ?? "not deferrable"
       return `references ${String(first.table)} (${pairs.join(", ")}) on update ${String(first.on_update)} on delete ${String(first.on_delete)} match ${String(first.match)} ${deferrable}`
     })
     .toSorted()
@@ -140,7 +141,13 @@ function describeIndex(file: DatabaseSync, table: string, index: Row): string {
     .all()
     .filter((column) => Number(column.key) === 1)
   const columns = keys.map((column) => String(column.name))
-  if (index.origin === "pk") return `primary key (${columns.join(", ")})`
+  if (index.origin === "pk") {
+    const ordered = keys.map(
+      (column) =>
+        `${String(column.name)} collate ${String(column.coll)}${column.desc ? " desc" : ""}`,
+    )
+    return `primary key (${ordered.join(", ")})`
+  }
   const plain =
     Number(index.partial) === 0 && keys.every((column) => Number(column.cid) >= 0 && !column.desc)
   // A unique constraint and a unique index on the same plain columns enforce the same thing.
@@ -160,7 +167,7 @@ interface Clauses {
   /** Each column's COLLATE, ON CONFLICT and generated expression, by its lower-case name. */
   readonly columns: Map<string, string[]>
   readonly checks: string[]
-  /** DEFERRABLE clauses of foreign keys, by their columns. */
+  /** DEFERRABLE clauses of foreign keys, by their columns and parent table. */
   readonly deferrable: Map<string, string>
   /**
    * ON CONFLICT clauses of table-level PRIMARY KEY and UNIQUE constraints, and
@@ -240,7 +247,10 @@ function collectConstraints(
       (current === "NOT" && word(item[index + 1]) === "DEFERRABLE")
     ) {
       const from = column === null ? firstColumnList(item) : [column]
-      clauses.deferrable.set(columnsKey(from), canonical(item.slice(index)))
+      const references = item.slice(0, index).findLastIndex((token) => word(token) === "REFERENCES")
+      const parent = item[references + 1]
+      const key = foreignKeyKey(from, parent === undefined ? "" : identifierName(parent))
+      clauses.deferrable.set(key, canonical(item.slice(index)))
       break
     }
   }
@@ -258,6 +268,10 @@ function firstColumnList(item: readonly Token[]): string[] {
       ? [identifierName(next)]
       : []
   })
+}
+
+function foreignKeyKey(from: readonly string[], parent: string): string {
+  return `${columnsKey(from)}→${parent.toLowerCase()}`
 }
 
 function columnsKey(columns: readonly string[]): string {
