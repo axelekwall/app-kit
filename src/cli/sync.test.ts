@@ -30,7 +30,7 @@ const BLOCK = [
 ].join("\n")
 
 const WORKFLOW = parseYaml(
-  await readFile(join(KIT_ROOT, ".github/workflows/image.yml"), "utf8"),
+  await readFile(join(KIT_ROOT, ".github/workflows/worker.yml"), "utf8"),
 ) as { on: { workflow_call: { inputs: Record<string, { required?: boolean }> } } }
 const INPUTS = WORKFLOW.on.workflow_call.inputs
 
@@ -237,7 +237,7 @@ describe("ci.yml", () => {
       ),
     ) as Caller
 
-    expect(caller.jobs.ci.uses).toBe(`axelekwall/app-kit/.github/workflows/image.yml@v${version}`)
+    expect(caller.jobs.ci.uses).toBe(`axelekwall/app-kit/.github/workflows/worker.yml@v${version}`)
     expect(caller.jobs.ci.permissions).toEqual({ contents: "read", packages: "write" })
     expect(caller.jobs.ci.with).toEqual({
       app: "bikestack",
