@@ -7,6 +7,10 @@
  *   app-kit check-migrations [--dir <folder>] [--base <ref>] [--squash] [--rows <file>]
  *                    check the migrations folder against the migration standard,
  *                    and exit 1 on any problem
+ *   app-kit d1-data push <file> <database-id>
+ *   app-kit d1-data pull <database-id> <file>
+ *                    move an app's rows between a standalone file and an empty
+ *                    D1 database, or back, through the D1 HTTP API
  *   app-kit check-foreign-keys <database>
  *                    run PRAGMA foreign_key_check on a D1 database through cf,
  *                    and exit 1 on any violation
@@ -26,9 +30,20 @@ import {
   describeProblems,
   parseCheckMigrations,
 } from "./check-migrations.ts"
+import { D1Api, D1ApiError } from "./d1-api.ts"
+import {
+  credentialsFrom,
+  D1_DATA_USAGE,
+  D1DataRefusal,
+  describeMoved,
+  parseD1Data,
+  pullData,
+  pushData,
+} from "./d1-data.ts"
+import { DumpError } from "./dump.ts"
 import { type Drift, drift, SyncRefusal, sync } from "./sync.ts"
 
-const USAGE = `Usage: app-kit <sync|check>\n       ${CHECK_MIGRATIONS_USAGE}\n       ${CHECK_FOREIGN_KEYS_USAGE}`
+const USAGE = `Usage: app-kit <sync|check>\n       ${CHECK_MIGRATIONS_USAGE}\n       ${CHECK_FOREIGN_KEYS_USAGE}\n       ${D1_DATA_USAGE}`
 
 function describe(change: Drift): string {
   const what = {
@@ -84,6 +99,32 @@ if (command === "check-foreign-keys") {
   } catch (error) {
     if (!(error instanceof CheckForeignKeysRefusal)) throw error
     console.error(`app-kit check-foreign-keys: ${error.message}`)
+    process.exit(1)
+  }
+}
+
+if (command === "d1-data") {
+  const options = parseD1Data(rest)
+  if (typeof options === "string") {
+    console.error(`app-kit d1-data: ${options}\nUsage: ${D1_DATA_USAGE}`)
+    process.exit(2)
+  }
+  try {
+    const api = new D1Api({ ...credentialsFrom(process.env), databaseId: options.databaseId })
+    const moved =
+      options.direction === "push"
+        ? await pushData(options.file, api)
+        : await pullData(options.file, api)
+    const to = options.direction === "push" ? options.databaseId : options.file
+    console.log(`Moved into ${to}, every table's row count checked:\n${describeMoved(moved)}`)
+    process.exit(0)
+  } catch (error) {
+    if (
+      !(error instanceof D1DataRefusal || error instanceof D1ApiError || error instanceof DumpError)
+    ) {
+      throw error
+    }
+    console.error(`app-kit d1-data: ${error.message}`)
     process.exit(1)
   }
 }
