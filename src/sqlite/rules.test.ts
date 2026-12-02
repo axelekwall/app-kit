@@ -18,7 +18,7 @@ describe("splitStatements", () => {
   test("keeps a trigger's body, CASE included, in its CREATE TRIGGER", () => {
     const statements = splitStatements(`
       CREATE TEMP TRIGGER t AFTER INSERT ON a BEGIN
-        UPDATE a SET x = CASE WHEN new.x IS NULL THEN 'none' ELSE new.x END;
+        UPDATE a SET x = CASE WHEN new.x IS NULL THEN 'none' ELSE new.x END, end = 1;
         DELETE FROM b;
       END;
       CREATE TABLE trigger_log (begin text, "end" text);

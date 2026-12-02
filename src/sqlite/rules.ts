@@ -204,15 +204,14 @@ export interface Statement {
 /**
  * A migration's statements, split as SQLite splits them: at `;` outside
  * strings, quoted identifiers and comments, and not inside a `CREATE TRIGGER`
- * body, which ends at the `END` that closes its `BEGIN` (a `CASE … END` inside
- * it does not). Empty statements, such as the space between Drizzle Kit's
+ * body, which ends at an `END` right after a body statement's `;`. A
+ * `CASE … END`, or a column named `end`, never follows a `;` there. Empty statements, such as the space between Drizzle Kit's
  * `--> statement-breakpoint` comments, are dropped.
  */
 export function splitStatements(sql: string): Statement[] {
   const statements: Statement[] = []
   let current: Token[] = []
   let triggerBody = false
-  let caseDepth = 0
   const finish = () => {
     const first = current[0]
     const last = current.at(-1)
@@ -221,23 +220,20 @@ export function splitStatements(sql: string): Statement[] {
     }
     current = []
     triggerBody = false
-    caseDepth = 0
   }
   for (const token of tokenize(sql)) {
     if (token.text === ";" && !triggerBody) {
       finish()
       continue
     }
+    const previous = current.at(-1)
     current.push(token)
     if (token.kind !== "word") continue
     const upper = token.text.toUpperCase()
     if (!triggerBody) {
       if (upper === "BEGIN" && isCreateTrigger(current)) triggerBody = true
-    } else if (upper === "CASE") {
-      caseDepth++
-    } else if (upper === "END") {
-      if (caseDepth > 0) caseDepth--
-      else triggerBody = false
+    } else if (upper === "END" && previous?.text === ";") {
+      triggerBody = false
     }
   }
   finish()

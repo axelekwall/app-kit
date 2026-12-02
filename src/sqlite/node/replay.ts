@@ -379,7 +379,8 @@ function suppliedRows(sql: string): Map<string, string[]> {
       (token) => token.kind === "word" && token.text.toUpperCase() === "INTO",
     )
     const first = tokens[0]
-    const target = tokens[into + 1]
+    // INSERT INTO t …, or INSERT INTO main.t ….
+    const target = tokens[into + 2]?.text === "." ? tokens[into + 3] : tokens[into + 1]
     if (
       first?.kind !== "word" ||
       !/^(INSERT|REPLACE)$/i.test(first.text) ||

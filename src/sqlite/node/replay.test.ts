@@ -128,7 +128,7 @@ describe("replayMigrations", () => {
       "untestable",
     ])
     expect(
-      replayMigrations([init, rebuild], { rows: "INSERT INTO `list` VALUES ('l', 'plain');" }),
+      replayMigrations([init, rebuild], { rows: "INSERT INTO main.`list` VALUES ('l', 'plain');" }),
     ).toEqual([expect.objectContaining({ message: "deletes 1 of 1 rows from item" })])
   })
 
