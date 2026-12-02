@@ -296,3 +296,31 @@ takes the same setup, so the apps and wowget share one toolchain.
   rather than made.
 - **`image.yml`'s `verify` job moves to `setup-vp`** so app-kit's own CI stays green; the
   workflow itself is replaced later in this stack.
+
+## D13 — The package ships as JavaScript built by `vp pack`
+
+**Date:** 2026-12-01 · **Status:** accepted-by-default (how the build reaches apps is the
+owner's decision, still open)
+
+Node does not strip types inside `node_modules`, so the TypeScript source and `.ts` bin that
+0.1.x shipped do not run without Bun. `vp pack` (tsdown) builds them into `dist/`.
+
+- **What is built:** the `app-kit` command (`dist/cli/main.mjs`, executable, with its `node`
+  shebang) and each code export (`./sync`), as ESM with declarations beside them. The
+  configuration bases and the managed files ship as they are. `files` lists exactly what an app
+  needs, so the tarball holds no source or tests apart from the managed ones.
+- **app-kit's own tests resolve the package to its source.** Each code export has an
+  `app-kit-source` condition ahead of `types` and `default`, which only app-kit's own Vitest
+  (`ssr.resolve.conditions`) and `tsconfig.json` (`customConditions`) ask for. The unit tests and
+  `vp check` therefore never run against a stale `dist/` and need no build first. Apps never ask
+  for the condition, and the source is not in the tarball.
+- **`verify:full` proves the built package on Node.** After `vp run build`, the `consumer` test
+  project packs the package with `vp pm pack`, installs the tarball into a fixture app with the
+  same pins, and runs the `app-kit` shim, the managed tests sync wrote (the drift test imports
+  `@axelekwall/app-kit/sync` from `node_modules`) and `vp check` against the TypeScript base by
+  package name. It installs with `--prefer-offline`, so locally it reuses the pnpm store.
+- **Declarations come from Oxc** (`isolatedDeclarations` in app-kit's `tsconfig.json`), not from
+  TypeScript: tsdown does not support TypeScript 7 for declarations, and on CI no `typescript`
+  package resolves. Exported values carry explicit types as a result.
+- **`verify` stays fast:** check and the unit tests. The consumer test needs a build and an
+  install, so it is the part of `verify:full` that `verify` does not run.

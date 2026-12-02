@@ -33,7 +33,7 @@ function packageRoot(from: string): string {
 }
 
 /** The package root, found from this file whether it runs as source or built. */
-export const KIT_ROOT = packageRoot(import.meta.dirname)
+export const KIT_ROOT: string = packageRoot(import.meta.dirname)
 
 export const CONFIG_FILE = "app-kit.json"
 

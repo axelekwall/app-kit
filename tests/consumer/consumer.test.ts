@@ -1,0 +1,196 @@
+/**
+ * The built package works where apps run it: installed from a packed tarball
+ * into an app's `node_modules` and run on Node, which refuses to strip types
+ * there (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`).
+ *
+ * The fixture is an app as the README's adoption steps leave it: the
+ * dependency, `app-kit.json`, the markers, the toolchain pins and the bases by
+ * package name. It runs the `app-kit` command, the managed tests sync writes
+ * (the drift test imports `@axelekwall/app-kit/sync` from `node_modules`), and
+ * `vp check` against the TypeScript base.
+ *
+ * Runs after `vp run build`, as the last step of `verify:full`.
+ */
+
+import { spawnSync } from "node:child_process"
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { delimiter, dirname, join } from "node:path"
+
+import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test"
+
+const ROOT = join(import.meta.dirname, "../..")
+const VP = join(ROOT, "node_modules/.bin/vp")
+const KIT = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as {
+  packageManager: string
+  engines: { node: string }
+  devDependencies: Record<string, string>
+}
+
+let directory: string | undefined
+let app: string
+
+/** `command` with the Node running this test first on the PATH, as the pinned one would be. */
+function run(command: string, args: readonly string[], cwd: string) {
+  const PATH = `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`
+  const child = spawnSync(command, args, { cwd, encoding: "utf8", env: { ...process.env, PATH } })
+  return { code: child.status, output: `${child.stdout}${child.stderr}` }
+}
+
+/** `app-kit` through the shim pnpm links into the app's `node_modules/.bin`. */
+function appKit(...args: string[]) {
+  return run(join(app, "node_modules/.bin/app-kit"), args, app)
+}
+
+async function write(path: string, content: string) {
+  await mkdir(dirname(join(app, path)), { recursive: true })
+  await writeFile(join(app, path), content)
+}
+
+/** The newest modification time under `path`, in milliseconds. */
+async function newest(path: string): Promise<number> {
+  const entries = await readdir(path, { recursive: true, withFileTypes: true })
+  const times = await Promise.all(
+    entries
+      .filter((entry) => entry.isFile())
+      .map(async (entry) => (await stat(join(entry.parentPath, entry.name))).mtimeMs),
+  )
+  return Math.max(0, ...times)
+}
+
+beforeAll(async () => {
+  // A plain `vp test run` includes this project too; packing a missing or stale dist/ would
+  // test something other than the source.
+  const built = await newest(join(ROOT, "dist")).catch(() => 0)
+  if (built < (await newest(join(ROOT, "src")))) {
+    throw new Error("dist/ is missing or older than src/: run `vp run build` first.")
+  }
+
+  directory = await mkdtemp(join(tmpdir(), "app-kit-consumer-"))
+  app = join(directory, "app")
+
+  const pack = run(VP, ["pm", "pack", "--pack-destination", directory], ROOT)
+  if (pack.code !== 0) throw new Error(`pack failed: ${pack.output}`)
+  const tarball = (await readdir(directory)).find((name) => name.endsWith(".tgz"))
+  if (tarball === undefined) throw new Error(`pack wrote no tarball: ${pack.output}`)
+
+  // The app's toolchain is app-kit's own: the same pins, catalog and overrides.
+  await mkdir(app)
+  await copyFile(join(ROOT, "pnpm-workspace.yaml"), join(app, "pnpm-workspace.yaml"))
+  await copyFile(join(ROOT, ".node-version"), join(app, ".node-version"))
+  await copyFile(join(ROOT, "mise.toml"), join(app, "mise.toml"))
+  await write(
+    "package.json",
+    `${JSON.stringify(
+      {
+        name: "consumer",
+        private: true,
+        type: "module",
+        packageManager: KIT.packageManager,
+        engines: KIT.engines,
+        scripts: { check: "vp check", test: "vp test run", "kit:sync": "app-kit sync" },
+        devDependencies: {
+          "@axelekwall/app-kit": `file:../${tarball}`,
+          "@types/node": KIT.devDependencies["@types/node"],
+          "vite-plus": "catalog:",
+          vitest: "catalog:",
+        },
+      },
+      null,
+      2,
+    )}\n`,
+  )
+  await write("app-kit.json", "{}\n")
+  const block = "<!-- template:agent-workflow begin -->\n<!-- template:agent-workflow end -->\n"
+  await write(
+    "AGENTS.md",
+    [
+      "# Consumer",
+      "",
+      "## Commands",
+      "",
+      "```",
+      "vp run check",
+      "vp run test",
+      "vp run kit:sync",
+      "```",
+      "",
+      block,
+    ].join("\n"),
+  )
+  await write("CLAUDE.md", `@AGENTS.md\n\n${block}`)
+  await write(
+    "tsconfig.json",
+    `${JSON.stringify({
+      extends: "@axelekwall/app-kit/tsconfig.json",
+      compilerOptions: { types: ["node"] },
+      include: ["src", "tests", "scripts", "vite.config.ts"],
+    })}\n`,
+  )
+  await write(
+    "vite.config.ts",
+    [
+      'import { defineConfig } from "vite-plus"',
+      "",
+      "export default defineConfig({",
+      "  fmt: { semi: false },",
+      "  lint: { options: { typeAware: true, typeCheck: true } },",
+      '  test: { include: ["tests/**/*.test.ts"] },',
+      "})",
+      "",
+    ].join("\n"),
+  )
+  await write("src/ok.ts", 'export const first = (values: string[]) => values[0] ?? ""\n')
+
+  const install = run(VP, ["install", "--prefer-offline"], app)
+  if (install.code !== 0) throw new Error(`install failed: ${install.output}`)
+}, 120_000)
+
+afterAll(async () => {
+  if (directory !== undefined) await rm(directory, { recursive: true, force: true })
+})
+
+describe("the built package in an app", () => {
+  test("ships the managed files, with the hook executable", async () => {
+    const installed = join(app, "node_modules/@axelekwall/app-kit")
+    for (const path of [".claude/settings.json", "AGENTS.md", "tests/app-kit.test.ts"]) {
+      expect((await stat(join(installed, path))).isFile()).toBe(true)
+    }
+    expect((await stat(join(installed, ".githooks/pre-push"))).mode & 0o111).not.toBe(0)
+  })
+
+  test("runs the app-kit command on Node: check, sync, then check again", () => {
+    const before = appKit("check")
+    expect(before.output).toContain("scripts/pr-reviews.ts: missing")
+    expect(before.code).toBe(1)
+
+    const synced = appKit("sync")
+    expect(synced.output).toContain("Wrote")
+    expect(synced.code).toBe(0)
+
+    const after = appKit("check")
+    expect(after.output).toBe("In step with app-kit.\n")
+    expect(after.code).toBe(0)
+  })
+
+  test("passes the managed tests sync wrote, the drift test included", () => {
+    const tests = run(VP, ["test", "run", "--reporter=verbose"], app)
+    expect(tests.output).toContain("is in step with the installed app-kit")
+    expect(tests.output).not.toContain("ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING")
+    expect(tests.code).toBe(0)
+  })
+
+  test("type-checks against the TypeScript base by package name", async () => {
+    expect(run(VP, ["check", "src"], app).code).toBe(0)
+
+    // noUncheckedIndexedAccess, from the base, makes the element `number | undefined`.
+    await write("src/bad.ts", "export const n: number = [1][0]\n")
+    try {
+      const check = run(VP, ["check", "src"], app)
+      expect(check.output).toContain("bad.ts")
+      expect(check.code).not.toBe(0)
+    } finally {
+      await rm(join(app, "src/bad.ts"))
+    }
+  })
+})

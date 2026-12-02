@@ -3,21 +3,38 @@
   "version": "0.1.2",
   "private": true,
   "bin": {
-    "app-kit": "./src/cli/main.ts"
+    "app-kit": "./dist/cli/main.mjs"
   },
+  "files": [
+    "dist",
+    "config",
+    ".claude/settings.json",
+    ".githooks/pre-push",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "scripts/pr-reviews.ts",
+    "tests/agents-commands.test.ts",
+    "tests/app-kit.test.ts",
+    "tests/toolchain.test.ts"
+  ],
   "type": "module",
   "exports": {
     "./tsconfig.json": "./config/tsconfig.base.json",
-    "./sync": "./src/cli/sync.ts",
+    "./sync": {
+      "app-kit-source": "./src/cli/sync.ts",
+      "types": "./dist/sync.d.mts",
+      "default": "./dist/sync.mjs"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
     "setup": "pnpm install && git config core.hooksPath .githooks",
     "check": "vp check",
     "check:fix": "vp check --fix",
-    "test": "vp test run",
+    "test": "vp test run --project unit",
+    "build": "vp pack",
     "verify": "vp run check && vp run test",
-    "verify:full": "vp run verify",
+    "verify:full": "vp run verify && vp run build && vp test run --project consumer",
     "kit:sync": "node src/cli/main.ts sync"
   },
   "devDependencies": {
