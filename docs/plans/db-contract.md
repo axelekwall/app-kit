@@ -534,8 +534,8 @@ Rule 5 needs rows to exist. The check inserts one generated row per table, in de
 order, from the table's columns and types. A table whose `CHECK` constraints refuse the
 generated values is reported as untestable, not silently skipped. An app can supply its own
 row for such a table, as SQL in a file the check reads, to make it testable (D20). Rule 6 needs git
-history in CI (`fetch-depth: 0`, or a fetch of the base). Without `--base`, the other rules
-still run.
+history in CI: `worker.yml` checks out two commits deep and passes the merge commit's first
+parent as the base (D28). Without `--base`, the other rules still run.
 
 ## Adopting an existing database
 

@@ -52,7 +52,8 @@ The database contract (#17, D19 to D27). Its plan is `docs/plans/db-contract.md`
 ### Upgrade
 
 - An app on the migration standard runs `app-kit check-migrations` in `verify` (D26). In CI it
-  is then held to the pull request's base with no change to the app's workflow (D28).
+  is then held to the pull request's base with no change to the app's workflow (D28). Do not
+  pass `--base` in the script: CI fetches only the merge commit and its parents.
 - **Every app that deploys adds `migrate:check`**: `app-kit check-foreign-keys <database>`,
   naming the database its `migrate:remote` applies to. `worker.yml` runs it on every push to
   `main` that deploys, and the job fails without it.
