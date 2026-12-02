@@ -40,19 +40,31 @@
       "types": "./dist/sqlite/node.d.mts",
       "default": "./dist/sqlite/node.mjs"
     },
+    "./sqlite/d1": {
+      "app-kit-source": "./src/sqlite/d1/index.ts",
+      "types": "./dist/sqlite/d1.d.mts",
+      "default": "./dist/sqlite/d1.mjs"
+    },
+    "./sqlite/testing": {
+      "app-kit-source": "./src/sqlite/testing/index.ts",
+      "types": "./dist/sqlite/testing.d.mts",
+      "default": "./dist/sqlite/testing.mjs"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
     "setup": "pnpm install && git config core.hooksPath .githooks",
     "check": "vp check",
     "check:fix": "vp check --fix",
-    "test": "vp test run --project unit",
+    "test": "vp test run --project unit --project workerd",
     "build": "vp pack",
     "verify": "vp run check && vp run test",
     "verify:full": "vp run verify && vp run build && vp test run --project consumer",
     "kit:sync": "node src/cli/main.ts sync"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.0",
+    "@cloudflare/workers-types": "5.20261128.1",
     "@types/node": "26.6.11",
     "drizzle-orm": "1.0.0-rc.6",
     "vite-plus": "catalog:",
