@@ -53,14 +53,30 @@ jobs:
           tag="v$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+          # The commit the tag points at, or empty when it does not exist. Only a
+          # 404 means "no tag"; any other failure stops the run, since treating it
+          # as absent would release this commit under an existing tag.
+          tagged=""
+          if ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" \
+            --jq '.object.type + " " + .object.sha' 2> "$RUNNER_TEMP/lookup.err")"; then
+            read -r type tagged <<< "$ref"
+            if [ "$type" = "tag" ]; then
+              tagged="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tagged" --jq .object.sha)"
+            fi
+          elif ! grep -q "(HTTP 404)" "$RUNNER_TEMP/lookup.err"; then
+            cat "$RUNNER_TEMP/lookup.err" >&2
+            echo "::error::Could not look up the tag $tag."
+            exit 1
+          fi
+
           if [ "$version" = "0.0.0" ]; then
             echo "0.0.0 is the unreleased version; nothing to release."
             echo "new=false" >> "$GITHUB_OUTPUT"
           elif gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "$tag is released; nothing to do."
             echo "new=false" >> "$GITHUB_OUTPUT"
-          elif tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2> /dev/null)" \
-            && [ "$tagged" != "$GITHUB_SHA" ]; then
+          elif [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; then
             echo "::notice::$tag already tags $tagged, not this commit; nothing to release. Bump the version to release this commit."
             echo "new=false" >> "$GITHUB_OUTPUT"
           elif ! grep -qx "## $version" CHANGELOG.md; then
