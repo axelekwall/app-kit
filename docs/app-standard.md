@@ -112,8 +112,9 @@ sign-out and the Access page move under it and #18 decides the names.
 ### Master key
 
 - `MASTER_KEY` must be at least 32 characters. Generate it with `openssl rand -base64 32` and
-  keep it in a password manager. On Workers it is a secret (`cf secret put MASTER_KEY`), never a
-  var.
+  keep it in a password manager. On Workers it is a secret, never a var: with `cf` 1.0 rc,
+  `cf workers secrets update MASTER_KEY --worker <app> --type secret_text --text "…"`, with the
+  value read from the password manager rather than typed, or a `cf deploy --secrets-file`.
 - It does two things: sign in, and manage keys. It is not meant for everyday API use.
 - There is exactly one. Rotating it invalidates every issued key and every session. To rotate:
   set the new key, deploy, sign in with it, and issue new keys.
