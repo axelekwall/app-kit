@@ -76,15 +76,19 @@ image jobs off.
 ## The shared workflow
 
 This block and the one in `CLAUDE.md` come from `@axelekwall/app-kit`
-(`github.com/axelekwall/app-kit`), a dev dependency pinned to a tag, with its managed files:
-`.githooks/pre-push`, `scripts/pr-reviews.ts`, `.claude/settings.json`,
-`tests/agents-commands.test.ts`, `tests/toolchain.test.ts`, `tests/app-kit.test.ts`, and
-`.github/workflows/ci.yml` when `app-kit.json` has `ci` values. `vp run kit:sync` writes them,
-and `tests/app-kit.test.ts` fails when one drifts: change them in app-kit, never here.
-`app-kit.json` holds this repository's own values: the permission entries it adds to the shared
-list, and the inputs of the reusable CI workflow. To upgrade, bump the tag, run `pnpm install`
-and `vp run kit:sync`, and follow the release's upgrade notes in app-kit's `CHANGELOG.md`. In
-the app-kit repository itself these are its own files, and `kit:sync` rewrites them from those.
+(`github.com/axelekwall/app-kit`), a dev dependency pinned to a tag, with its managed files. At
+the repository root: `.githooks/pre-push`, `scripts/pr-reviews.ts`, `.claude/settings.json`, and
+a workflow for each app whose `app-kit.json` has `ci` values (`.github/workflows/ci.yml` for an
+app at the root, `<app>.yml` for one in a directory). In each app's directory, the one holding its
+`app-kit.json`: `tests/agents-commands.test.ts`, `tests/toolchain.test.ts` and
+`tests/app-kit.test.ts`. `vp run kit:sync` writes them for every app in the repository, and
+`tests/app-kit.test.ts` fails when one drifts: change them in app-kit, never here. `app-kit.json`
+holds each app's own values: the permission entries it adds to the shared list, and the inputs
+of the reusable CI workflow. An app in a directory keeps its command block in an `AGENTS.md`
+there, with a `CLAUDE.md` beside it holding `@AGENTS.md`. To upgrade, bump the tag in every app,
+run `pnpm install` in each and `vp run kit:sync` in any one, and follow the release's upgrade
+notes in app-kit's `CHANGELOG.md`. In the app-kit repository
+itself these are its own files, and `kit:sync` rewrites them from those.
 
 ## Working agreement
 

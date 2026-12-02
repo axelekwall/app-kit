@@ -259,3 +259,142 @@ describe("ci.yml", () => {
     expect(caller.jobs.ci.with).toEqual({ app: "homeflow", image: false })
   })
 })
+
+describe("apps in subdirectories", () => {
+  /** A repository holding `service/` and `admin/` beside other projects, never synced. */
+  async function twoApps(admin: object, service: object) {
+    await mkdir(join(app, ".git"))
+    await write("AGENTS.md", `# A repository\n\n${BLOCK}\n`)
+    await write("CLAUDE.md", `@AGENTS.md\n\n${BLOCK}\n`)
+    await write("client/README.md", "Another project.\n")
+    await write("admin/app-kit.json", JSON.stringify(admin))
+    await write("service/app-kit.json", JSON.stringify(service))
+  }
+
+  test("put the shared files at the root, the managed tests in each app, and a workflow per app", async () => {
+    await twoApps(
+      { permissions: { allow: ["Bash(cf *)"] }, ci: { app: "admin" } },
+      { permissions: { allow: ["Bash(pwsh *)"] }, ci: { app: "service", image: false } },
+    )
+    await sync(join(app, "admin"))
+
+    expect(await read("AGENTS.md")).toContain(await kitBlock("AGENTS.md"))
+    expect(await read(".githooks/pre-push")).toBe(
+      await readFile(join(KIT_ROOT, ".githooks/pre-push"), "utf8"),
+    )
+    for (const directory of ["admin", "service"]) {
+      expect(await read(`${directory}/tests/app-kit.test.ts`)).toBe(
+        await readFile(join(KIT_ROOT, "tests/app-kit.test.ts"), "utf8"),
+      )
+    }
+    expect(existsSync(join(app, "tests"))).toBe(false)
+    expect(existsSync(join(app, ".github/workflows/ci.yml"))).toBe(false)
+
+    const allow = JSON.parse(await read(".claude/settings.json")).permissions.allow
+    expect(allow.slice(-2)).toEqual(["Bash(cf *)", "Bash(pwsh *)"])
+
+    const admin = parseYaml(await read(".github/workflows/admin.yml")) as Caller & {
+      name: string
+      on: { push: { paths: string[] }; pull_request: { paths: string[] } }
+    }
+    expect(admin.name).toBe("admin")
+    expect(admin.on.push.paths).toEqual([
+      "admin/**",
+      ".github/workflows/admin.yml",
+      "AGENTS.md",
+      "CLAUDE.md",
+      ".claude/settings.json",
+      ".githooks/pre-push",
+      "scripts/pr-reviews.ts",
+    ])
+    expect(admin.on.pull_request.paths).toEqual(admin.on.push.paths)
+    expect(admin.jobs.ci.with).toEqual({ app: "admin", "working-directory": "admin" })
+    expect(await read(".github/workflows/service.yml")).toContain('working-directory: "service"')
+  })
+
+  test("check the whole repository from the root or from any app", async () => {
+    await twoApps({ ci: { app: "admin" } }, {})
+    await sync(join(app, "service"))
+    for (const start of [app, join(app, "admin"), join(app, "service")]) {
+      expect(await drift(start)).toEqual([])
+    }
+    await rm(join(app, "service/tests/toolchain.test.ts"))
+    expect(await drift(join(app, "admin"))).toEqual([
+      { path: "service/tests/toolchain.test.ts", reason: "missing" },
+    ])
+  })
+
+  test("refuse two apps whose workflows would share a file", async () => {
+    await twoApps({ ci: { app: "web" } }, { ci: { app: "web" } })
+    await expect(sync(app)).rejects.toThrow(
+      "admin/app-kit.json and service/app-kit.json both write .github/workflows/web.yml",
+    )
+  })
+
+  test("find the root by its shared block outside a git checkout", async () => {
+    await twoApps({}, {})
+    await sync(app)
+    await rm(join(app, ".git"), { recursive: true })
+    expect(await drift(join(app, "service"))).toEqual([])
+  })
+
+  test("skip a nested repository", async () => {
+    await twoApps({}, {})
+    await write("vendor/lib/app-kit.json", "{}")
+    await mkdir(join(app, "vendor/lib/.git"))
+    await sync(app)
+    expect(existsSync(join(app, "vendor/lib/tests"))).toBe(false)
+  })
+
+  test("refuse a directory name the workflow's paths filter cannot hold", async () => {
+    await twoApps({}, {})
+    await write('we"ird/app-kit.json', JSON.stringify({ ci: { app: "weird" } }))
+    await expect(sync(app)).rejects.toThrow("may hold only letters, digits")
+  })
+
+  test("refuse to overwrite a workflow sync did not write", async () => {
+    await twoApps({ ci: { app: "release" } }, {})
+    await write(".github/workflows/release.yml", "name: release\n")
+    await expect(sync(app)).rejects.toThrow(
+      ".github/workflows/release.yml exists and is not managed",
+    )
+  })
+
+  test("remove the workflow of an app that no longer has one", async () => {
+    await twoApps({ ci: { app: "admin" } }, {})
+    await sync(app)
+    await write("admin/app-kit.json", "{}")
+    expect(await drift(app)).toEqual([{ path: ".github/workflows/admin.yml", reason: "stale" }])
+    await sync(app)
+    expect(existsSync(join(app, ".github/workflows/admin.yml"))).toBe(false)
+    expect(await drift(app)).toEqual([])
+  })
+
+  test("name the app's config in a refusal", async () => {
+    await twoApps({ ci: {} }, {})
+    await expect(sync(app)).rejects.toThrow('admin/app-kit.json: "ci".app must name the app')
+  })
+})
+
+describe("the workflow's variables", () => {
+  test("pass NAME=value lines to the reusable workflow", () => {
+    const caller = parseYaml(
+      ciWorkflow(
+        { app: "wowget", variables: { WOWGET_DOMAIN: "${{ vars.WOWGET_DOMAIN }}" } },
+        "0.2.0",
+      ),
+    ) as Caller
+    expect(caller.jobs.ci.with).toEqual({
+      app: "wowget",
+      variables: "WOWGET_DOMAIN=${{ vars.WOWGET_DOMAIN }}\n",
+    })
+  })
+
+  test.each([
+    ["a name the shell cannot take", '{"A-B": "x"}', "is not an environment variable name"],
+    ["a value on two lines", '{"A": "x\\ny"}', "must be a string on one line"],
+    ["a value that is not a string", '{"A": 1}', "must be a string on one line"],
+  ])("refuse %s", (_, variables, message) => {
+    expect(() => parseConfig(`{"ci": {"app": "a", "variables": ${variables}}}`)).toThrow(message)
+  })
+})
