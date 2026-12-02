@@ -86,13 +86,16 @@ export function checkStatements(migration: {
     const at = `statement ${index + 1}`
     const tokens = statement.tokens
     const first = tokens[0]?.kind === "word" ? tokens[0].text.toUpperCase() : undefined
-    // PRAGMA foreign_keys …, or PRAGMA <schema>.foreign_keys …, quoted or not.
+    // PRAGMA foreign_keys …, or PRAGMA <schema>.foreign_keys …, quoted or not;
+    // SQLite also takes the name as a string literal.
     const name = tokens[2]?.text === "." ? tokens[3] : tokens[1]
-    if (
-      first === "PRAGMA" &&
-      (name?.kind === "word" || name?.kind === "quoted") &&
-      identifierName(name).toLowerCase() === "foreign_keys"
-    ) {
+    const pragma =
+      name?.kind === "string"
+        ? name.text.slice(1, -1).replaceAll("''", "'")
+        : name?.kind === "word" || name?.kind === "quoted"
+          ? identifierName(name)
+          : ""
+    if (first === "PRAGMA" && pragma.toLowerCase() === "foreign_keys") {
       problems.push({
         rule: "foreign-keys-pragma",
         migration: migration.name,
