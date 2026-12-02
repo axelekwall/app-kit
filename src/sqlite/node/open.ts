@@ -34,7 +34,7 @@ import type { Logger } from "drizzle-orm"
 import type { AnyRelations, EmptyRelations } from "drizzle-orm/relations"
 
 import { compareMigrationNames, MIGRATIONS_TABLE } from "../migrations.ts"
-import { adoptBaseline, baselineDifference, needsAdoption } from "./adopt.ts"
+import { adoptBaseline, BaselineError, baselineDifference, needsAdoption } from "./adopt.ts"
 import { nodeDatabase, type NodeDatabase } from "./database.ts"
 import { applyPending, type Migration } from "./migrations.ts"
 import { appTables } from "./schema.ts"
@@ -54,7 +54,13 @@ export type DatabaseRefusal =
       readonly unknown: string
       readonly newestKnown: string
     }
-  | { readonly kind: "not-adoptable"; readonly path: string; readonly detail: string }
+  | {
+      readonly kind: "not-adoptable"
+      readonly path: string
+      /** `different`: the schema is not the baseline's; `no-baseline`: no migrations ship. */
+      readonly reason: "different" | "no-baseline"
+      readonly detail: string
+    }
 
 export interface OpenOptions<R extends AnyRelations = EmptyRelations> {
   /** Create the file when absent. A command that only reads says no. */
@@ -103,7 +109,7 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
     const inspected = inspect(path, known)
     if (!inspected.ok) return inspected
     if (inspected.changes !== null && inspected.holdsData) {
-      backup = copyBeside(path, inspected.changes, options)
+      backup = copyBeside(path, inspected.changes, options.now ?? Date.now)
     }
   }
 
@@ -111,6 +117,22 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
   mkdirSync(dirname(path), { recursive: true })
   const file = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS })
   try {
+    // Refusals first, so one found here leaves the file as the inspection saw it.
+    underLock(file, () => {
+      const refusal = newerSchema(path, appliedNames(file), known)
+      if (refusal !== null) throw new RefusedWhileMigrating(refusal)
+    })
+    let adopted: string | null = null
+    const baseline = known[0]
+    if (baseline !== undefined) {
+      const adoption = adoptBaseline(file, baseline)
+      if (adoption.kind === "different") {
+        throw new RefusedWhileMigrating(notAdoptable(path, adoption.difference))
+      }
+      if (adoption.kind === "adopted") adopted = adoption.baseline
+    } else if (needsAdoption(file)) {
+      throw new RefusedWhileMigrating(notAdoptable(path, null))
+    }
     file.exec("PRAGMA legacy_alter_table = OFF")
     const wanted = options.journalMode ?? "wal"
     const mode = file.prepare(`PRAGMA journal_mode = ${wanted.toUpperCase()}`).get()
@@ -119,25 +141,15 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
         `Could not switch ${path} to ${wanted}; it is in ${String(mode?.journal_mode)} mode.`,
       )
     }
-    let adopted: string | null = null
-    const baseline = known[0]
-    if (baseline !== undefined) {
-      const adoption = adoptBaseline(file, baseline)
-      if (adoption.kind === "different") {
-        throw new RefusedWhileMigrating({
-          kind: "not-adoptable",
-          path,
-          detail: adoption.difference,
-        })
-      }
-      if (adoption.kind === "adopted") adopted = adoption.baseline
-    } else if (needsAdoption(file)) {
-      throw new RefusedWhileMigrating({ kind: "not-adoptable", path, detail: NO_BASELINE })
-    }
     const applied = applyPending(file, known, () => {
       const refusal = newerSchema(path, appliedNames(file), known)
       if (refusal !== null) throw new RefusedWhileMigrating(refusal)
     })
+    // Only once the migrations are in, so a crash loop on a failing one keeps the copy from before the release.
+    if (backup !== null) {
+      pruneCopies(path, options.copiesKept ?? PRE_MIGRATION_COPIES_KEPT)
+      if (!existsSync(backup)) backup = null
+    }
     file.exec("PRAGMA synchronous = NORMAL")
     file.exec("PRAGMA foreign_keys = ON")
     const config = {
@@ -155,8 +167,28 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
   }
 }
 
-const NO_BASELINE =
-  "it has tables and no d1_migrations, and this build ships no migrations to adopt it onto"
+function notAdoptable(path: string, difference: string | null): DatabaseRefusal {
+  return difference === null
+    ? {
+        kind: "not-adoptable",
+        path,
+        reason: "no-baseline",
+        detail: "it has tables and no d1_migrations, and this build ships no migrations",
+      }
+    : { kind: "not-adoptable", path, reason: "different", detail: difference }
+}
+
+/** Runs `check` inside BEGIN IMMEDIATE, where no other connection can write. */
+function underLock(file: DatabaseSync, check: () => void): void {
+  file.exec("BEGIN IMMEDIATE")
+  try {
+    check()
+    file.exec("COMMIT")
+  } catch (error) {
+    if (file.isTransaction) file.exec("ROLLBACK")
+    throw error
+  }
+}
 
 /** A refusal found on the writing connection, after the file was inspected. */
 class RefusedWhileMigrating extends Error {
@@ -187,11 +219,9 @@ function inspect(path: string, known: readonly Migration[]): Inspection {
     let changes: string | null
     if (needsAdoption(file)) {
       const baseline = known[0]
-      if (baseline === undefined)
-        return { ok: false, refusal: { kind: "not-adoptable", path, detail: NO_BASELINE } }
+      if (baseline === undefined) return { ok: false, refusal: notAdoptable(path, null) }
       const difference = baselineDifference(file, baseline)
-      if (difference !== null)
-        return { ok: false, refusal: { kind: "not-adoptable", path, detail: difference } }
+      if (difference !== null) return { ok: false, refusal: notAdoptable(path, difference) }
       changes = baseline.name
     } else {
       const applied = appliedNames(file)
@@ -201,6 +231,8 @@ function inspect(path: string, known: readonly Migration[]): Inspection {
     }
     return { ok: true, changes, holdsData: holdsData(file) }
   } catch (problem) {
+    // The build's own baseline failing is the build's problem, not the file's.
+    if (problem instanceof BaselineError) throw problem
     return { ok: false, refusal: { kind: "unreadable", path, detail: messageOf(problem) } }
   } finally {
     file.close()
@@ -265,19 +297,25 @@ function holdsData(file: DatabaseSync): boolean {
  * SQLite's own `VACUUM INTO`, which gives a consistent copy even with a hot
  * WAL. Older copies beyond the kept number are removed afterwards.
  */
-function copyBeside(path: string, migration: string, options: OpenOptions<AnyRelations>): string {
+function copyBeside(path: string, migration: string, now: () => number): string {
   const extension = extname(path)
   const stem = basename(path, extension)
   const folder = migration.split("/")[0] ?? migration
-  const now = (options.now ?? Date.now)()
-  const target = join(dirname(path), `${stem}.before-${folder}-${now}${extension}`)
+  // An earlier open failed on this migration and rolled it back, so its copy still holds the file.
+  const earlier = preMigrationCopies(path).find((copy) =>
+    basename(copy).startsWith(`${stem}.before-${folder}-`),
+  )
+  if (earlier !== undefined) return earlier
+  const target = join(dirname(path), `${stem}.before-${folder}-${now()}${extension}`)
   const file = openForReading(path)
   try {
     file.prepare("VACUUM INTO ?").run(target)
+  } catch (problem) {
+    // Another process opening at the same moment took it.
+    if (!existsSync(target)) throw problem
   } finally {
     file.close()
   }
-  pruneCopies(path, options.copiesKept ?? PRE_MIGRATION_COPIES_KEPT)
   return target
 }
 
@@ -313,6 +351,8 @@ export function describeRefusal(refusal: DatabaseRefusal): string {
     case "newer-schema":
       return `${refusal.path} was written by a newer version: it has applied ${refusal.unknown}, which this version does not ship (its newest is ${refusal.newestKnown}). Nothing was changed. Run a version that knows this database, or restore a copy taken before the upgrade.`
     case "not-adoptable":
-      return `${refusal.path} has tables but no d1_migrations, and its schema is not this version's baseline: ${refusal.detail}. Nothing was changed. Run the last release before the migrations were squashed on it first, then this one.`
+      return refusal.reason === "no-baseline"
+        ? `${refusal.path} has tables but no d1_migrations, and this version ships no migrations to adopt it onto. Nothing was changed. Check the configured data directory.`
+        : `${refusal.path} has tables but no d1_migrations, and its schema is not this version's baseline: ${refusal.detail}. Nothing was changed. Run the last release before the migrations were squashed on it first, then this one.`
   }
 }

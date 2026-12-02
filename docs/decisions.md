@@ -639,13 +639,19 @@ Inside D19 and D20, for `openDatabase` and `adoptBaseline` in `/sqlite/node`:
 - **Schemas are compared by what SQLite reports, not by their SQL.** The plan compared
   `sqlite_master` text with whitespace and quoting normalised. A file's `CREATE TABLE` records
   its history: `ADD COLUMN` appends, a rebuild renames, and Drizzle Kit 0.x and 1.0 spell the
-  same table differently (1.0 names foreign keys and drops `NOT NULL` from a text primary key).
-  A text comparison would refuse every real file. Tables are compared through `table_xinfo`,
-  `foreign_key_list`, `index_list` and `index_xinfo`, plus the CHECK, COLLATE, AUTOINCREMENT,
-  ON CONFLICT and GENERATED clauses read from the SQL; named indexes, triggers and views also
-  by their normalised SQL. **Column order and `NOT NULL` on a primary-key column are ignored.**
-  A false match is the costly error, since adoption drops Drizzle's journal, so a test covers
-  each property that must refuse.
+  same table differently. 1.0 names foreign keys, writes `.unique()` inline where 0.x wrote a
+  unique index, drops `NOT NULL` from a text primary key, and leaves the table off a column in
+  a CHECK. A text comparison would refuse every real file. Tables are compared through
+  `table_xinfo`, `foreign_key_list`, `index_list` and `index_xinfo`, plus what those do not
+  report, read from the SQL clause by clause: each column's COLLATE, ON CONFLICT and generated
+  expression, the CHECK expressions, and DEFERRABLE per foreign key. **Ignored:** column order,
+  `NOT NULL` on a primary-key column, a column's own table as a qualifier, whether a unique
+  index on plain columns is named or a constraint, and the case and spacing of unquoted SQL.
+  Quoted identifiers and string literals are compared as written, so a bare and a quoted name
+  differ, which refuses rather than matches. A virtual table, a trigger and a view are compared
+  by their whole SQL. A false match is the costly error, since adoption drops Drizzle's journal,
+  so the tests move or change each clause the pragmas miss. One app's real pre-squash history
+  matched the baseline Kit 1.0.0-rc.6 generates from its schema.
 - **The baseline is the first migration in `cf`'s order.** Later migrations then apply as
   pending in the same open, so a release can carry the baseline and a new migration.
 - **The adoption check runs in the read-only inspection** and again inside `BEGIN IMMEDIATE`
@@ -653,6 +659,12 @@ Inside D19 and D20, for `openDatabase` and `adoptBaseline` in `/sqlite/node`:
   `d1_migrations` is created with the baseline's row in that transaction.
 - **A file with data is copied before adoption**, even with nothing else pending, since the
   copy is the only way back to Drizzle's journal.
+- **Old copies are pruned only after the migrations succeed, and a retry reuses the copy
+  taken for the same migration.** bikestack prunes before migrating, so a supervisor restarting
+  a build whose migration fails would prune the copy from before the release. A failed
+  migration rolls back, so the earlier copy still holds the file.
+- **Refusals on the writing connection come before the journal-mode switch**, so one found
+  there, after another process changed the file, still changes nothing.
 - **The copy is named after the migration's folder** (`app.before-20261201154432_init-<ms>.sqlite`),
   since a migration's name holds a `/`.
 - **A refusal for an unknown applied migration names it** (`unknown`) instead of counting, since

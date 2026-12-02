@@ -127,6 +127,37 @@ describe("pending migrations", () => {
   })
 })
 
+describe("a migration that keeps failing", () => {
+  test("keeps the copy from before it, however often it is retried", () => {
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'kept')")
+    const failing: Migration = {
+      name: "20260101000005_failing/migration.sql",
+      sql: "CREATE TABLE extra (id text); INSERT INTO missing VALUES (1);",
+    }
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      expect(() =>
+        openDatabase(path, {
+          create: true,
+          migrations: [NOTE, failing],
+          copiesKept: 1,
+          now: () => attempt,
+        }),
+      ).toThrow("no such table: missing")
+    }
+    expect(preMigrationCopies(path).map((copy) => copy.replace(`${directory}/`, ""))).toEqual([
+      "app.before-20260101000005_failing-1.sqlite",
+    ])
+  })
+
+  test("with no copies kept, reports none", () => {
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'kept')")
+    expect(openAndClose([NOTE, NOTE_INDEX], { copiesKept: 0 }).backup).toBeNull()
+    expect(preMigrationCopies(path)).toEqual([])
+  })
+})
+
 describe("refusals leave the file unchanged", () => {
   test("a file written by a newer version", () => {
     openAndClose([NOTE, NOTE_INDEX])
@@ -161,8 +192,13 @@ describe("refusals leave the file unchanged", () => {
 
   test("a file with tables when no migrations ship", () => {
     run("CREATE TABLE note (id text PRIMARY KEY NOT NULL)")
+    const before = bytes()
     const opened = openDatabase(path, { create: true, migrations: [] })
-    expect(opened.ok ? null : opened.refusal.kind).toBe("not-adoptable")
+    expect(opened.ok ? null : opened.refusal).toMatchObject({
+      kind: "not-adoptable",
+      reason: "no-baseline",
+    })
+    expect(bytes().equals(before)).toBe(true)
   })
 })
 
@@ -177,7 +213,7 @@ describe("a file another process migrates after it was inspected", () => {
     expect(opened.ok ? null : opened.refusal.kind).toBe("newer-schema")
   })
 
-  test("is not adopted twice", () => {
+  test("is not adopted again when another open adopted it after the inspection", () => {
     run(`${NOTE.sql} INSERT INTO note VALUES ('n1', 'kept');`)
     const opened = openDatabase(path, {
       create: true,
