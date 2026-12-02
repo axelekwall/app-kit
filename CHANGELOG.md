@@ -6,7 +6,7 @@ besides bumping the version and running the install and `kit:sync`.
 
 ## Unreleased
 
-The database contract (#17, D19 to D22). Its plan is `docs/plans/db-contract.md`.
+The database contract (#17, D19 to D25). Its plan is `docs/plans/db-contract.md`.
 
 - **`@axelekwall/app-kit/sqlite`**: `AppDatabase`, the async Drizzle database with `batch` and
   without `transaction`; `ConstraintViolation` and `constraintViolationOf`, which recognise the
@@ -17,7 +17,12 @@ The database contract (#17, D19 to D22). Its plan is `docs/plans/db-contract.md`
 - **`@axelekwall/app-kit/sqlite/node`**: `nodeDatabase`, the contract over a `node:sqlite` file
   (Drizzle's proxy driver with the node-sqlite codecs, batches in `BEGIN IMMEDIATE`);
   `readMigrations` and `applyMigrations`, which keep `d1_migrations` as `cf` does, with foreign
-  keys on, and roll back a migration that leaves broken references (D20, D23).
+  keys on, and roll back a migration that leaves broken references (D20, D23). `openDatabase`,
+  the standalone build's open lifecycle: refusals that leave the file unchanged, a
+  `VACUUM INTO` copy before migrating, a WAL or rollback journal, and `adoptBaseline`, which
+  moves a file built by the migrations before a squash onto the squashed baseline (D25).
+- **`@axelekwall/app-kit/testing`**: `temporaryDatabase`, a migrated file in a temporary
+  directory with a second connection on request.
 - **`@axelekwall/app-kit/sqlite/d1`**: `d1Database`, Drizzle's D1 driver typed as the contract.
 - **`@axelekwall/app-kit/sqlite/testing`**: `describeDatabaseContract`, the behaviour suite
   (values, the five constraint kinds alone and in batches, rollback, the revision guard, the

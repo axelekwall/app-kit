@@ -629,3 +629,34 @@ Inside D19, for `/sqlite/d1`, `/sqlite/testing` and app-kit's own tests:
   the setting, at the cost of every call site. The consumer test runs the published suite.
 - **`test` runs the `unit` and `workerd` projects**, so `verify` and CI run the suite on both
   targets.
+
+## D25 — The open lifecycle and baseline adoption
+
+**Date:** 2026-12-02 · **Status:** accepted-by-default
+
+Inside D19 and D20, for `openDatabase` and `adoptBaseline` in `/sqlite/node`:
+
+- **Schemas are compared by what SQLite reports, not by their SQL.** The plan compared
+  `sqlite_master` text with whitespace and quoting normalised. A file's `CREATE TABLE` records
+  its history: `ADD COLUMN` appends, a rebuild renames, and Drizzle Kit 0.x and 1.0 spell the
+  same table differently (1.0 names foreign keys and drops `NOT NULL` from a text primary key).
+  A text comparison would refuse every real file. Tables are compared through `table_xinfo`,
+  `foreign_key_list`, `index_list` and `index_xinfo`, plus the CHECK, COLLATE, AUTOINCREMENT,
+  ON CONFLICT and GENERATED clauses read from the SQL; named indexes, triggers and views also
+  by their normalised SQL. **Column order and `NOT NULL` on a primary-key column are ignored.**
+  A false match is the costly error, since adoption drops Drizzle's journal, so a test covers
+  each property that must refuse.
+- **The baseline is the first migration in `cf`'s order.** Later migrations then apply as
+  pending in the same open, so a release can carry the baseline and a new migration.
+- **The adoption check runs in the read-only inspection** and again inside `BEGIN IMMEDIATE`
+  on the writing connection, so a refusal changes nothing and two processes cannot both adopt.
+  `d1_migrations` is created with the baseline's row in that transaction.
+- **A file with data is copied before adoption**, even with nothing else pending, since the
+  copy is the only way back to Drizzle's journal.
+- **The copy is named after the migration's folder** (`app.before-20261201154432_init-<ms>.sqlite`),
+  since a migration's name holds a `/`.
+- **A refusal for an unknown applied migration names it** (`unknown`) instead of counting, since
+  names are not numbered.
+- **`temporaryDatabase` takes the migrations, empty by default, and `relations`**, and lives in
+  `/testing` as the plan says. Its `dispose` is synchronous, since closing a `node:sqlite` file
+  is.

@@ -38,14 +38,14 @@ tarball, which apps install by URL (D18); npm stays possible later without chang
 | `/tsconfig.json` | The TypeScript base | | 0.1 |
 | `/sync`, `bin: app-kit` | `sync` and `check` (D4, D16) | Node | 0.1 |
 | `/sqlite` | The database contract: `AppDatabase`, constraint recognition, the revision guard, chunking, the migration order ([#17](https://github.com/axelekwall/app-kit/issues/17), [plan](plans/db-contract.md)) | Workers, Node | Unreleased |
-| `/sqlite/node` | `nodeDatabase`, `readMigrations`, `applyMigrations` (#17) | Node | Unreleased |
+| `/sqlite/node` | `nodeDatabase`, `readMigrations`, `applyMigrations`, `openDatabase`, `adoptBaseline` (#17) | Node | Unreleased |
 | `/sqlite/d1` | `d1Database` (#17) | Workers | Unreleased |
 | `/sqlite/testing` | `describeDatabaseContract`, the behaviour suite (#17) | Workers, Node (Vitest) | Unreleased |
-| `/sqlite/vitest`, the open lifecycle | `d1TestMigrations`; `openDatabase` and `adoptBaseline` in `/sqlite/node` (#17) | Vite+, Node | Planned |
+| `/sqlite/vitest` | `d1TestMigrations` (#17) | Vite+ | Planned |
 | `/runtime` | A Workers entry point; a Node entry point with config parsing and refusals, the listener, SIGTERM shutdown, the dev port and static files | Workers, Node | Planned |
 | `/server` | Host check, `/healthz`, request logs, `frame-ancestors` | Web APIs, Hono | Planned |
 | `/auth` | HKDF purposes, keys, sessions, scopes, middleware, sign-in and Access pages, table definitions, mountable under a path ([#18](https://github.com/axelekwall/app-kit/issues/18)) | Web Crypto, Hono JSX | Planned |
-| `/testing` | Temporary databases, auth test helpers | Workers, Node | Planned |
+| `/testing` | `temporaryDatabase` (#17); auth test helpers (planned) | Node | Unreleased |
 | shadcn registry | Theme tokens, the app shell, empty states | The shadcn CLI | Planned |
 
 Rules inside the package:
