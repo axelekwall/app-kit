@@ -110,6 +110,13 @@ describe("app-kit check-migrations", () => {
     }
   })
 
+  test("refuses a folder whose migration.sql is a directory", async () => {
+    await mkdir(join(app, "migrations/20261202000000_odd/migration.sql"), { recursive: true })
+    const result = checkMigrations()
+    expect(result.stderr).toContain("20261202000000_odd")
+    expect(result.code).toBe(1)
+  })
+
   test("takes an absolute folder", async () => {
     const result = checkMigrations("--dir", join(app, "migrations"), "--base", "main")
     expect(result.code).toBe(0)

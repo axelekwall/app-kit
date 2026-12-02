@@ -2,7 +2,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 
 import { compareMigrationNames } from "../migrations.ts"
 import { splitStatements, type MigrationProblem, type Statement } from "../rules.ts"
-import { identifierName } from "../sql.ts"
+import { identifierName, type Token } from "../sql.ts"
 import { foreignKeyViolations, type Migration } from "./migrations.ts"
 
 export interface ReplayOptions {
@@ -135,7 +135,8 @@ function tablesWrittenBy(statements: readonly Statement[]): {
 } {
   const deletes = new Set<string>()
   const updates = new Set<string>()
-  for (const { tokens } of statements) {
+  for (const statement of statements) {
+    const tokens = withoutCte(statement.tokens)
     const first = tokens[0]?.text.toUpperCase()
     let at = first === "DELETE" && tokens[1]?.text.toUpperCase() === "FROM" ? 2 : -1
     let deleting = at !== -1
@@ -156,6 +157,24 @@ function tablesWrittenBy(statements: readonly Statement[]): {
     if (deleting) deletes.add(table)
   }
   return { deletes, updates }
+}
+
+/** A statement's tokens after a leading `WITH … AS (…)` clause, from the statement it prefixes. */
+function withoutCte(tokens: readonly Token[]): readonly Token[] {
+  if (tokens[0]?.text.toUpperCase() !== "WITH") return tokens
+  let depth = 0
+  for (const [index, token] of tokens.entries()) {
+    if (token.text === "(") depth++
+    else if (token.text === ")") depth--
+    else if (
+      depth === 0 &&
+      token.kind === "word" &&
+      /^(DELETE|UPDATE|INSERT|REPLACE|SELECT)$/i.test(token.text)
+    ) {
+      return tokens.slice(index)
+    }
+  }
+  return tokens
 }
 
 /**

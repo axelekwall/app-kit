@@ -72,6 +72,10 @@ describe("checkStatements", () => {
     expect(rules("PRAGMA foreign_keys=OFF;")).toEqual(["foreign-keys-pragma"])
     expect(rules('pragma main."foreign_keys" = 0;')).toEqual(["foreign-keys-pragma"])
     expect(rules("PRAGMA foreign_keys;")).toEqual(["foreign-keys-pragma"])
+    expect(rules("PRAGMA 'foreign_keys'=OFF; PRAGMA main.'foreign_keys' = 0;")).toEqual([
+      "foreign-keys-pragma",
+      "foreign-keys-pragma",
+    ])
     expect(rules("PRAGMA defer_foreign_keys = on; PRAGMA defer_foreign_keys = off;")).toEqual([])
     expect(rules("PRAGMA foreign_key_list(foreign_keys);")).toEqual([])
     expect(

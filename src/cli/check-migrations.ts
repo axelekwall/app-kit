@@ -86,7 +86,12 @@ export function checkMigrations(
   const folder = realpathSync(resolve(app, options.dir))
   const entries: FolderEntry[] = readdirSync(folder, { withFileTypes: true }).map((entry) => ({
     name: entry.name,
-    files: entry.isDirectory() ? readdirSync(join(folder, entry.name)) : null,
+    // Only files: a directory named migration.sql is not a migration.
+    files: entry.isDirectory()
+      ? readdirSync(join(folder, entry.name), { withFileTypes: true })
+          .filter((file) => !file.isDirectory())
+          .map((file) => file.name)
+      : null,
   }))
   const head = readMigrations(folder)
   const rows = options.rows === undefined ? undefined : readRows(resolve(app, options.rows))

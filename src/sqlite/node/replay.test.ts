@@ -151,7 +151,11 @@ describe("replayMigrations", () => {
     expect(
       replayMigrations([
         tree(" ON DELETE CASCADE"),
-        migration("20260102000000_prune", "DELETE FROM `grandchild`;", "DELETE FROM main.child;"),
+        migration(
+          "20260102000000_prune",
+          "DELETE FROM `grandchild`;",
+          "WITH doomed AS (SELECT id FROM child) DELETE FROM main.child WHERE id IN doomed;",
+        ),
       ]),
     ).toEqual([])
   })
