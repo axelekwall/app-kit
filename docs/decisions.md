@@ -726,3 +726,27 @@ Inside D19, for the workerd side of an app's migration tests:
 - **app-kit's workerd project applies a fixture folder** with the plugin's `applyD1Migrations` and
   compares `d1_migrations`' names and columns with what `applyMigrations` writes for the same
   folder, computed on Node in `vite.config.ts` and passed as a binding.
+
+## D28 — The migration checks in CI
+
+**Date:** 2026-12-02 · **Status:** accepted-by-default
+
+Inside D20, for `worker.yml`:
+
+- **The history check runs in the app's own `verify`**, not in a step of its own. On a pull
+  request `worker.yml` sets `APP_KIT_MIGRATIONS_BASE=HEAD^1`, which `app-kit check-migrations`
+  takes when `--base` is absent. The checkout is two commits deep, so `HEAD^1` is the base the
+  merge commit was made from: a base that moved on since cannot make a migration look removed.
+  The folder stays the app's (`--dir` in its script), and `worker.yml` needs no new input.
+- **The squash pull request is allowed by the label `squash-migrations`**, which sets
+  `APP_KIT_MIGRATIONS_SQUASH=1`. Adding the label does not start a run; push again or re-run the
+  job.
+- **The post-apply check is an app script, `migrate:check`**, beside `migrate:remote`, so the
+  database is named in one place, the app's `package.json`, and `cf` is the app's. It runs
+  `app-kit check-foreign-keys <database>`, which asks through `cf d1 query --batch`, the form
+  the remote check used, and fails closed: a non-zero exit, output that is not one
+  `{ results, success: true }`, or any row fails the job.
+- **app-kit's own `verify` runs the check on its fixture migrations**, so its CI exercises the
+  pull-request path. The post-apply check has not run against D1; its first run is an app's
+  first deploy.
+

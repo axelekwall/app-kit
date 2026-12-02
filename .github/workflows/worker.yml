@@ -4,8 +4,9 @@
 #
 #   verify   `vp run verify:full`, the gate the app runs locally, then
 #            `vp run deploy:check`, a deploy dry run of the build it made. On a
-#            push to main, `vp run migrate:remote` applies the D1 migrations and
-#            `vp run deploy:prebuilt` deploys that same build.
+#            push to main, `vp run migrate:remote` applies the D1 migrations,
+#            `vp run migrate:check` fails the job on a broken reference they
+#            left, and `vp run deploy:prebuilt` deploys that same build.
 #   image    opt-in: the standalone Node image, built for amd64 and smoke-tested,
 #   publish  then on main built for arm64 and pushed to ghcr.io/<owner>/<app>,
 #            tagged main-<shortsha>-<unix-ts>.
@@ -76,7 +77,11 @@ jobs:
       TZ: ${{ inputs.time-zone }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
+      # Depth 2: on a pull request, HEAD is the merge commit and HEAD^1 the base
+      # it was made from, which `app-kit check-migrations` holds the history to.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - name: Take the extra environment
         env:
@@ -107,7 +112,13 @@ jobs:
             args: ["--frozen-lockfile"]
 
       # Format, lint, types, the tests and the build: the commands used locally.
+      # On a pull request, `app-kit check-migrations` in the app's verify also
+      # refuses a changed, removed or out-of-order migration against the base;
+      # the label squash-migrations allows the squash pull request.
       - run: vp run verify:full
+        env:
+          APP_KIT_MIGRATIONS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          APP_KIT_MIGRATIONS_SQUASH: ${{ contains(github.event.pull_request.labels.*.name, 'squash-migrations') && '1' || '' }}
 
       # The build verify:full made, checked by Cloudflare without uploading it.
       - if: inputs.deploy
@@ -118,6 +129,16 @@ jobs:
       - name: Apply D1 migrations
         if: inputs.deploy && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: vp run migrate:remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      # D1 applies a migration with foreign keys deferred, and turning that off
+      # discards violations, so a migration can commit broken references. The
+      # data is committed by now: a failure here stops the deploy, and the fix
+      # is a new migration.
+      - name: Check the migrated database's references
+        if: inputs.deploy && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: vp run migrate:check
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 

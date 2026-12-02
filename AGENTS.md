@@ -26,7 +26,8 @@ nothing from the apps' data. Code and docs here describe the shared standard onl
 
 ```
 vp run setup             idempotent bootstrap: install, and activate the pre-push hook
-vp run verify            vp check (format, lint, types) + tests. The fast gate.
+vp run verify            vp check (format, lint, types) + tests + check-migrations on the
+                         fixture migrations (against the base, in CI). The fast gate.
 vp run verify:full       the full gate, what CI runs: verify, the build, and the built package
                          installed into a fixture app and run on Node
 vp run check             format, lint and type checks, reporting only
