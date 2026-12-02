@@ -1,23 +1,19 @@
 import { defineConfig, type ViteUserConfigExport } from "vite-plus"
 
+import { fmt, lint } from "./src/vite-plus.ts"
+
 // Annotated because tsconfig.json has isolatedDeclarations, which needs every export typed.
 const config: ViteUserConfigExport = defineConfig({
-  fmt: {
-    printWidth: 100,
-    semi: false,
-    sortImports: {},
-    // Prose is wrapped by hand, and padded tables would rewrite every row on each edit.
-    ignorePatterns: ["**/*.md"],
-  },
-  lint: {
-    jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
-    rules: { "vite-plus/prefer-vite-plus-imports": "error" },
-    options: { typeAware: true, typeCheck: true },
-  },
+  fmt,
+  lint,
   // The package as apps install it: Node does not strip types inside node_modules, so the
   // command and every export ship as JavaScript with declarations beside them.
   pack: {
-    entry: { "cli/main": "src/cli/main.ts", sync: "src/cli/sync.ts" },
+    entry: {
+      "cli/main": "src/cli/main.ts",
+      sync: "src/cli/sync.ts",
+      "vite-plus": "src/vite-plus.ts",
+    },
     platform: "node",
     format: "esm",
     dts: true,

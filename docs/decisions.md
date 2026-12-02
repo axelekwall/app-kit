@@ -324,3 +324,27 @@ Node does not strip types inside `node_modules`, so the TypeScript source and `.
   package resolves. Exported values carry explicit types as a result.
 - **`verify` stays fast:** check and the unit tests. The consumer test needs a build and an
   install, so it is the part of `verify:full` that `verify` does not run.
+
+## D14 — A shared Vite+ configuration replaces the Biome base
+
+**Date:** 2026-12-01 · **Status:** accepted-by-default
+
+`@axelekwall/app-kit/vite-plus` exports two plain objects, `fmt` and `lint`, which an app's
+`vite.config.ts` passes to `defineConfig` or spreads to add to. They replace
+`@axelekwall/app-kit/biome.json`.
+
+- **Objects, not a wrapped `defineConfig`.** Vite+ has no `extends` for its blocks, and a
+  function that merges an app's config into the kit's would hide which keys win. Spreading
+  shows it in the app's own file. A key the app sets replaces the shared one whole, arrays
+  included, as the module's comment says.
+- **Only `fmt` and `lint`.** `vp check` reads those two from the workspace root's config, so they
+  must hold the shared rules. `test`, `pack` and `run` differ per app (the Cloudflare Vitest
+  plugin, the SPA build), and the TypeScript base stays a `tsconfig.json` export.
+- **`vite-plus` is a peer dependency, at the exact version** app-kit is checked with. The export
+  imports only its types, but the options it sets must exist in the Vite+ an app runs.
+- **The contents** are D12's choices, moved: the Biome base's style, Markdown unformatted, and
+  Oxlint with the Vite+ plugin's `prefer-vite-plus-imports` rule and type-aware checks, as
+  wowget's service has. app-kit's own `vite.config.ts` imports the same objects by relative path.
+- **Vite+ can no longer read these blocks without running the config.** It then loads the
+  config through Vite, which `vp check` does by itself. The consumer test shows an app's
+  `vp check` picking up both blocks from the installed package.
