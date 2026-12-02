@@ -18,7 +18,7 @@ is labelled with how it was established:
 - **docs:** Cloudflare's documentation only.
 
 No fact here was checked against a remote D1 database. Creating one is an external action,
-so the remote checks are listed under open questions.
+so the remote checks are a step of their own before implementation (see "Decisions").
 
 ## What differs from the issue
 
@@ -210,7 +210,7 @@ On `node:sqlite` (ran):
 
 There is no `cf d1 export`, `import` or `execute --file` (cli: `cf d1 --help`). Moving data
 between D1 and a standalone database needs the D1 HTTP API, Wrangler, or a dump written by the
-app (open question 6).
+app. The owner chose the D1 HTTP API, through a small app-kit script (D21).
 
 ## The contract
 
@@ -244,7 +244,15 @@ A Worker bundle must not import `node:sqlite` or `node:fs`, and Node code must n
 `@cloudflare/vitest-plugin` and `vitest` become optional peer dependencies, like Hono, Drizzle
 and Zod.
 
-This departs from the issue and the plan in four places, listed in open question 1.
+This departs from the issue and the plan in four places, which the owner accepted (D19):
+
+- the issue has `/sqlite` export both adapters; the design splits by runtime;
+- the issue has `/sqlite` export the migration check; it runs from the bin, with its rules as
+  functions in `/sqlite`;
+- the plan gives `/sqlite` only the open-and-migrate lifecycle; it also holds the contract
+  types, error recognition and the guard helpers;
+- the plan leaves homeflow's transaction boundary to homeflow; the batch-only contract removes
+  it, and this design describes the replacement.
 
 ## Module API
 
@@ -301,7 +309,7 @@ an app may keep it elsewhere.
 
 Adapters do not translate errors. `constraintViolationOf` recognises the driver's error where
 it is caught. This keeps the D1 adapter a plain Drizzle instance. bikestack's adapter
-translates at the source instead (open question 3).
+translates at the source today, so bikestack changes its catch sites (D19).
 
 ### `/sqlite/d1`
 
@@ -348,8 +356,8 @@ export function openDatabase(path: string, options: OpenOptions): OpenResult
 ```
 
 `applyMigrations` compares `foreign_key_check` before and after each migration, so a
-violation already in a file does not block later migrations. D1 runs no such check; the Node
-applier is stricter on purpose, and open question 11 asks whether D1 should get one in CI.
+violation already in a file does not block later migrations. D1 has no such check inside the
+apply; `worker.yml` runs `PRAGMA foreign_key_check` after applying instead (D20).
 
 `openDatabase` keeps bikestack's steps and refusals, adapted:
 
@@ -365,9 +373,9 @@ applier is stricter on purpose, and open question 11 asks whether D1 should get 
    them off. It makes a migration behave as it will on D1.
 5. `synchronous = NORMAL`, foreign keys on, and `nodeDatabase`.
 
-The standalone build reads the migrations from a `migrations/` folder copied into the image,
-through `readMigrations`. Embedding them in the bundle instead is part of the build step in
-#16 (open question 7).
+The build step bundles the migrations into the standalone build (D20): at build time
+`readMigrations` reads the folder, and the bundle carries the `Migration[]` that
+`openDatabase` takes as its `migrations` option. The image holds no `migrations/` folder.
 
 ### `/sqlite/testing`
 
@@ -446,8 +454,11 @@ the two Vitest projects sit in `verify` depends on the Vite+ setup from #16.
   with Kit's `snapshot.json` beside it. A hand-written migration uses the same shape and a
   UTC `YYYYMMDDHHMMSS` prefix.
 - **Workers:** in `worker.yml`, before deploy:
-  `cf d1 migrations apply <database-id> --dir migrations --pattern 'migrations/*/migration.sql'`.
-  The database ID comes from the app's configuration, not from app-kit.
+  `cf d1 migrations apply <database-id> --dir migrations --pattern 'migrations/*/migration.sql'`,
+  then `PRAGMA foreign_key_check` through `cf d1 query`. Any row fails the job before the
+  deploy (D20). The data is already committed by then, so the failure is a signal to fix
+  forward, not a rollback. The database ID comes from the app's configuration, not from
+  app-kit.
 - **Standalone:** `openDatabase` at startup, after the pre-migration copy.
 - **Tests:** `applyD1Migrations` under workerd, `applyMigrations` through `temporaryDatabase`
   under Node.
@@ -503,8 +514,9 @@ It refuses:
 7. a statement over 100 KB.
 
 Rule 5 needs rows to exist. The check inserts one generated row per table, in dependency
-order, from the table's columns and types; tables whose `CHECK` constraints refuse the
-generated values are reported as untestable rather than silently skipped. Rule 6 needs git
+order, from the table's columns and types. A table whose `CHECK` constraints refuse the
+generated values is reported as untestable, not silently skipped. An app can supply its own
+row for such a table, as SQL in a file the check reads, to make it testable (D20). Rule 6 needs git
 history in CI (`fetch-depth: 0`, or a fetch of the base). Without `--base`, the other rules
 still run.
 
@@ -524,7 +536,10 @@ schema. The adoption path:
   first, and the squash release requires it.
 - **D1 (first deploy).** The database is new: `cf` applies the baseline, then the data is
   imported as data only (`INSERT`s, no schema, no journal), with `PRAGMA defer_foreign_keys =
-  on` so table order does not matter. How the dump is produced and loaded is open question 6.
+  on` so table order does not matter. A small app-kit script moves the data through the D1
+  HTTP API's export and import, with no Wrangler (D21): it exports a standalone file's rows as
+  a data-only SQL dump and imports it into D1, and runs the reverse for a move from D1 to a
+  standalone file. The script reads the API token from the environment; app-kit stores none.
 
 The adoption notes for each app, written with the implementation:
 
@@ -578,54 +593,42 @@ shared standard.
 
 - Its service applies flat `migrations/*.sql` with `cf` and the string form of
   `readD1Migrations`, which works for its layout. It adopts the standard only if it moves to
-  Drizzle; until then the check's layout rule would refuse it (open question 9).
+  Drizzle (wowget's issue #96). Until then it stays out of the standard and does not run the
+  check (D20).
 
-## Open questions for the owner
+## Decisions
 
-1. **Departures from the issue and the plan.**
-   - The issue says "`/sqlite` exports both adapters". The design splits by runtime
-     (`/sqlite`, `/sqlite/d1`, `/sqlite/node`, `/sqlite/testing`) so a Worker bundle never
-     imports `node:sqlite`.
-   - The issue has `/sqlite` export the migration check. The design runs it from the bin,
-     with its rules as functions in `/sqlite`.
-   - The plan gives `/sqlite` only the open-and-migrate lifecycle. The design adds the contract
-     types, the error recognition and the guard helpers.
-   - The plan leaves homeflow's transaction boundary to homeflow. The batch-only contract,
-     decided for v0.2, removes it; the design describes the replacement.
+The owner answered the design's open questions on 2026-12-02, each with the design's proposal.
+They are logged as D19 to D21 in `docs/decisions.md`.
 
-   Accept these?
-2. **Remote D1 checks.** Everything above ran on local workerd. Before the first app deploys,
-   one throwaway D1 database in the owner's account would confirm: the error messages and
-   their `(extended: …)` part; the cascade on a Kit rebuild; the deferred-FK commit error;
-   whether `cf`'s remote apply of one migration is atomic; and the 100-parameter limit. May an
-   agent create and delete one, or does the owner run a provided script?
-3. **Where errors are translated.** The design recognises driver errors with
-   `constraintViolationOf` where they are caught. bikestack throws `ConstraintViolation` from
-   the adapter instead. Recognition keeps the D1 adapter plain Drizzle; translation means a
-   caller can `instanceof` the error directly. Which?
-4. **Edited migrations.** With no hash in `d1_migrations`, the open-time `changed-migration`
-   refusal goes and the CI check (rule 6) replaces it. Alternatively the Node applier could
-   keep hashes in a second table that `cf` never writes, which would then be missing on D1.
-   The design prefers CI only.
-5. **Foreign keys on during Node migrations.** The design migrates with them on, for parity
-   with D1. A rebuild that would fail or delete rows on D1 then does the same in the Node
-   tests.
-6. **Moving data.** `cf` rc.6 has no export or import. The first import (from a standalone
-   file into D1) and later moves need one path: the D1 HTTP API's import and export, Wrangler,
-   or an app-level data-only dump. Which does the owner prefer?
-7. **Migrations in the standalone image.** Read from a copied folder at startup, or embedded
-   by the build step from #16?
-8. **Journal mode.** bikestack uses WAL, homeflow the rollback journal. The design makes it an
-   option on `openDatabase`, defaulting to WAL.
-9. **wowget's flat layout.** Leave wowget out of the standard until it uses Drizzle, or let the
-   check accept the flat layout?
-10. **Rule 5 of the check.** Replaying migrations with generated rows catches cascading
-    deletes without parsing SQL, but generated rows may not satisfy every `CHECK`. Is a
-    reported "untestable" table acceptable, or should rule 5 be a required test in each app
-    instead?
-11. **A post-apply check on D1.** `worker.yml` could run `PRAGMA foreign_key_check` through
-    `cf d1 query` after applying and fail the job on any row. The data is already committed by
-    then, but the failure is visible before the deploy.
+| Question | Decision | Entry |
+|---|---|---|
+| Departures from the issue and the plan | All four accepted, including the split by runtime | D19 |
+| Where errors are translated | Recognised at the catch site with `constraintViolationOf`; the D1 adapter stays plain Drizzle, and bikestack changes its catch sites | D19 |
+| Edited migrations | The CI check only (rule 6); no hash table on either target | D20 |
+| Foreign keys during Node migrations | On, for parity with D1 | D20 |
+| Migrations in the standalone image | Bundled by the build step | D20 |
+| Journal mode | An `openDatabase` option, WAL by default | D20 |
+| wowget's flat layout | Out of the standard until wowget moves to Drizzle | D20 |
+| Rule 5 of the check | Untestable tables are reported, and an app may supply its own row for one | D20 |
+| A post-apply check on D1 | `worker.yml` runs `PRAGMA foreign_key_check` after applying and fails the job on any row, before the deploy | D20 |
+| Moving data | The D1 HTTP API's export and import, through a small app-kit script; no Wrangler | D21 |
+| Remote D1 checks | A step before implementation, below | |
+
+### The remote D1 check
+
+Before implementation, an agent creates one throwaway D1 database (for example
+`app-kit-spike`) in the owner's account, runs five checks against it, and deletes it. It asks
+the owner once before creating it. The five checks:
+
+1. the constraint error messages and their `(extended: …)` part, for all five kinds;
+2. the cascade on a Kit rebuild of a referenced table, and the two recipes;
+3. the error a deferred foreign-key violation gives at commit;
+4. whether `cf`'s remote apply of one migration is atomic when a statement fails;
+5. the 100-parameter limit.
+
+Where a remote result differs from the local one, this document is corrected before the code
+relies on it.
 
 ## Spikes
 
@@ -645,3 +648,5 @@ Active: none.
   (more spikes: the `changes()` fresh case, batch failures for every kind, codecs, the subtree
   and `NO ACTION` recipes on both targets, triggers). Next: the owner reads it and answers the
   open questions; implementation starts after #16 is merged.
+- 2026-12-02: the owner's answers folded in as decisions D19 to D21. Next: the remote D1 check,
+  with the owner's go-ahead, once the v0.2 stack (#19 to #26) is merged; then implementation.
