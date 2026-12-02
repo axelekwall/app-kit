@@ -41,8 +41,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # A release, not only a tag: a tag without a release (0.1.x's, or one
-      # pushed by hand) still gets its release and tarball here.
+      # A release, not only a tag: a tag pushed by hand on this commit still
+      # gets its release and tarball here. A tag on another commit (0.1.x's)
+      # does not: the tarball would be built from this commit, not the tag's.
       - name: Decide whether the version needs a release
         id: version
         env:
@@ -57,6 +58,10 @@ jobs:
             echo "new=false" >> "$GITHUB_OUTPUT"
           elif gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "$tag is released; nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          elif tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2> /dev/null)" \
+            && [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::notice::$tag already tags $tagged, not this commit; nothing to release. Bump the version to release this commit."
             echo "new=false" >> "$GITHUB_OUTPUT"
           elif ! grep -qx "## $version" CHANGELOG.md; then
             echo "::error file=CHANGELOG.md::No '## $version' section for the version in package.json."
