@@ -701,7 +701,7 @@ detail to redo them.
 
 ## Progress log
 
-Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #22.
+Active: none. The stack (#30 to #38) is handed over to the owner for review.
 
 - 2026-12-01: design written from the spikes above, then revised after a fresh-context review
   (more spikes: the `changes()` fresh case, batch failures for every kind, codecs, the subtree
