@@ -498,3 +498,59 @@ The owner chose a tarball attached to each tagged GitHub release over publishing
   ignore (D11), and an app upgrades by editing the URL. A release asset can be replaced by
   anyone with write access; the lockfile's integrity check catches that, and GitHub's immutable
   releases setting, which the owner can turn on, prevents it.
+
+## D19 — One database contract, split by runtime, with errors recognised where caught
+
+**Date:** 2026-12-02 · **Status:** accepted (the owner's decision)
+
+The design is `docs/plans/db-contract.md`, for issue #17.
+
+- **Batch-only.** Shared code holds an `AppDatabase`: Drizzle's async SQLite database with
+  `batch` and without `transaction`. D1 refuses `BEGIN`, so a write that depends on a read uses
+  a guard inside the batch or `.returning()` afterwards. This removes homeflow's transaction
+  boundary, which the plan had left to homeflow.
+- **Split by runtime:** `/sqlite` (Web APIs only), `/sqlite/d1`, `/sqlite/node` and
+  `/sqlite/testing`. A Worker bundle never imports `node:sqlite`, and Node code never imports
+  `cloudflare:*`. The issue had one `/sqlite` export for both adapters.
+- **`/sqlite` holds more than the plan gave it:** the contract types, error recognition and the
+  guard helpers, besides the open-and-migrate lifecycle.
+- **The migration check runs from the bin** (`app-kit check-migrations`), with its rules as
+  functions in `/sqlite`. The issue had `/sqlite` export it.
+- **Errors are recognised, not translated.** `constraintViolationOf` reads the driver's error
+  where it is caught: D1's `(extended: SQLITE_CONSTRAINT_…)` message text or `node:sqlite`'s
+  `errcode`. The D1 adapter stays plain Drizzle. bikestack, which throws `ConstraintViolation`
+  from its adapter today, changes its catch sites.
+
+## D20 — The migration standard: `d1_migrations` on both targets, checked in CI
+
+**Date:** 2026-12-02 · **Status:** accepted (the owner's decision)
+
+- **One bookkeeping table.** The Node applier writes `d1_migrations` exactly as `cf` and the
+  Vitest plugin do: the same columns, and the migration's path relative to the folder as its
+  name. A database keeps its history when it moves between D1 and the standalone build.
+- **No hash on either target.** `d1_migrations` records names only, so the open-time refusal of
+  an edited migration goes. The CI check replaces it: against the pull request's base, it
+  refuses a change to or removal of an existing migration (with a one-time `--squash`
+  exception for the baseline).
+- **Foreign keys on during Node migrations**, for parity with D1, where they cannot be turned
+  off. A rebuild that would fail or delete rows on D1 then does the same in the Node tests.
+- **Migrations are bundled by the build step** into the standalone build; the image holds no
+  `migrations/` folder.
+- **Journal mode is an `openDatabase` option**, WAL by default. homeflow keeps its rollback
+  journal.
+- **The cascade rule reports untestable tables.** The check replays migrations with a
+  generated row per table. A table whose `CHECK` constraints refuse the generated row is
+  reported, and an app may supply its own row for it.
+- **`worker.yml` checks foreign keys after applying.** It runs `PRAGMA foreign_key_check`
+  through `cf d1 query` and fails the job on any row, before the deploy.
+- **wowget stays out** of the standard until it moves to Drizzle. Its flat layout works with
+  `cf`'s defaults.
+
+## D21 — Data moves through the D1 HTTP API
+
+**Date:** 2026-12-02 · **Status:** accepted (the owner's decision)
+
+`cf` 1.0 rc has no export or import. A small app-kit script moves an app's data between a
+standalone file and D1 through the D1 HTTP API's export and import, as a data-only SQL dump.
+It reads the API token from the environment. Wrangler is not used, so apps keep one Cloudflare
+CLI.
