@@ -1,7 +1,11 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin"
 import { defineConfig, type ViteUserConfigExport } from "vite-plus"
 
+import { d1TestMigrations } from "./src/sqlite/vitest/index.ts"
 import { fmt, lint } from "./src/vite-plus.ts"
+import { migrationsBookkeeping } from "./tests/fixtures/bookkeeping.ts"
+
+const FIXTURES = `${import.meta.dirname}/tests/fixtures`
 
 // Annotated because tsconfig.json has isolatedDeclarations, which needs every export typed.
 const config: ViteUserConfigExport = defineConfig({
@@ -18,6 +22,7 @@ const config: ViteUserConfigExport = defineConfig({
       "sqlite/node": "src/sqlite/node/index.ts",
       "sqlite/d1": "src/sqlite/d1/index.ts",
       "sqlite/testing": "src/sqlite/testing/index.ts",
+      "sqlite/vitest": "src/sqlite/vitest/index.ts",
       testing: "src/testing/index.ts",
     },
     platform: "node",
@@ -40,12 +45,20 @@ const config: ViteUserConfigExport = defineConfig({
         },
       },
       {
-        // The database contract on workerd, against a local D1 database. No Worker and no
-        // cloudflare.config.ts: the binding is declared here.
+        // The database contract and the migrations on workerd, against local D1 databases. No
+        // Worker and no cloudflare.config.ts: the bindings are declared here.
         extends: true,
         plugins: [
           cloudflareTest({
-            miniflare: { compatibilityDate: "2026-11-10", d1Databases: ["DB"] },
+            miniflare: {
+              compatibilityDate: "2026-11-10",
+              d1Databases: ["DB", "MIGRATED"],
+              bindings: {
+                TEST_MIGRATIONS: await d1TestMigrations(FIXTURES),
+                // What the Node applier writes for the same folder, to hold the two equal.
+                NODE_BOOKKEEPING: migrationsBookkeeping(`${FIXTURES}/migrations`),
+              },
+            },
           }),
         ],
         test: {

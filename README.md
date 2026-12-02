@@ -26,6 +26,7 @@ the package is [docs/plan.md](docs/plan.md).
 | `@axelekwall/app-kit/sqlite` | The database contract: `AppDatabase`, `constraintViolationOf`, the revision guard, chunking, the migration order | `import`, with `drizzle-orm` as the app's own dependency |
 | `@axelekwall/app-kit/sqlite/node` | The contract on `node:sqlite`: `nodeDatabase`, `readMigrations`, `applyMigrations` into `d1_migrations`, and `openDatabase`, the standalone build's open lifecycle with `adoptBaseline` | `import`, on Node only |
 | `@axelekwall/app-kit/sqlite/d1` | `d1Database`: Drizzle's D1 driver typed as the contract | `import`, in a Worker |
+| `@axelekwall/app-kit/sqlite/vitest` | `d1TestMigrations`: the migrations for the Cloudflare Vitest plugin's `applyD1Migrations`, read in Drizzle Kit's layout, refusing an empty list | In `vite.config.ts`, with `@cloudflare/vitest-plugin` |
 | `@axelekwall/app-kit/sqlite/testing` | `describeDatabaseContract`, the behaviour suite both targets pass | In an app's tests, on workerd and on Node |
 | `@axelekwall/app-kit/testing` | `temporaryDatabase`, a migrated file in a temporary directory | In an app's Node tests |
 | `/runtime`, `/server`, `/auth` | Runtime entry points, middleware, auth | Planned: [docs/plan.md](docs/plan.md#the-package) |
