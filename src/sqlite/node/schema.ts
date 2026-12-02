@@ -162,7 +162,10 @@ interface Clauses {
   readonly checks: string[]
   /** DEFERRABLE clauses of foreign keys, by their columns. */
   readonly deferrable: Map<string, string>
-  /** ON CONFLICT clauses of table-level PRIMARY KEY and UNIQUE constraints. */
+  /**
+   * ON CONFLICT clauses of table-level PRIMARY KEY and UNIQUE constraints, and
+   * AUTOINCREMENT, written on the column or in the table's PRIMARY KEY.
+   */
   readonly conflicts: string[]
 }
 
@@ -225,6 +228,9 @@ function collectConstraints(
         extras.push(`${constraint.toLowerCase()} on conflict ${resolution}`)
       }
       index += 2
+    } else if (current === "AUTOINCREMENT") {
+      const of = column === null ? firstColumnList(item) : [column]
+      clauses.conflicts.push(`autoincrement (${columnsKey(of)})`)
     } else if (current === "AS" && item[index + 1]?.text === "(") {
       const end = closing(item, index + 1)
       extras.push(`generated ${canonical(item.slice(index + 1, end + 1), table)}`)
@@ -245,10 +251,13 @@ function collectConstraints(
 function firstColumnList(item: readonly Token[]): string[] {
   const open = item.findIndex((token) => token.text === "(")
   if (open === -1) return []
-  return item
-    .slice(open + 1, closing(item, open))
-    .filter((token) => token.kind === "word" || token.kind === "quoted")
-    .map(identifierName)
+  // Each entry's first token: `(a COLLATE x DESC, b AUTOINCREMENT)` names a and b.
+  return item.slice(open, closing(item, open)).flatMap((token, index, list) => {
+    const next = list[index + 1]
+    return (token.text === "(" || token.text === ",") && next !== undefined
+      ? [identifierName(next)]
+      : []
+  })
 }
 
 function columnsKey(columns: readonly string[]): string {

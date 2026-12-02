@@ -134,6 +134,11 @@ describe("the schema comparison", () => {
       "CREATE VIRTUAL TABLE t USING fts5(a, tokenize='unicode61')",
     ],
     [
+      "AUTOINCREMENT",
+      "CREATE TABLE t (id integer PRIMARY KEY AUTOINCREMENT)",
+      "CREATE TABLE t (id integer PRIMARY KEY)",
+    ],
+    [
       "spaces inside a string literal",
       "CREATE TABLE t (a text CHECK (a IN ('x  y', 'p , q')))",
       "CREATE TABLE t (a text CHECK (a IN ('x y', 'p,q')))",
@@ -159,6 +164,11 @@ describe("the schema comparison", () => {
       "CREATE TABLE t (a text, b text); CREATE UNIQUE INDEX t_ab ON t (a, b)",
     ],
     ["column order", "CREATE TABLE t (a text, b int)", "CREATE TABLE t (b int, a text)"],
+    [
+      "AUTOINCREMENT on the column or in the PRIMARY KEY",
+      "CREATE TABLE t (id integer PRIMARY KEY AUTOINCREMENT)",
+      "CREATE TABLE t (id integer, PRIMARY KEY (id AUTOINCREMENT))",
+    ],
   ])("ignores %s", (_, a, b) => {
     expect(same(a, b)).toBe(true)
   })
