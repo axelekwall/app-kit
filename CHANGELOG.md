@@ -14,6 +14,10 @@ The database contract (#17, D19 to D22). Its plan is `docs/plans/db-contract.md`
   `isStaleRevision` and `changedRows` for guarded batches; `chunkRows` and
   `MAX_BOUND_PARAMETERS`; `MIGRATIONS_TABLE` and `compareMigrationNames`. `drizzle-orm`
   `1.0.0-rc.6` is an optional exact peer dependency.
+- **`@axelekwall/app-kit/sqlite/node`**: `nodeDatabase`, the contract over a `node:sqlite` file
+  (Drizzle's proxy driver with the node-sqlite codecs, batches in `BEGIN IMMEDIATE`);
+  `readMigrations` and `applyMigrations`, which keep `d1_migrations` as `cf` does, with foreign
+  keys on, and roll back a migration that leaves broken references (D20, D23).
 
 ### Upgrade
 
