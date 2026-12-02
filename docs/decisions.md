@@ -688,10 +688,11 @@ Inside D20, for `app-kit check-migrations`:
   `defer_foreign_keys` behaves as it will there. A migration's own transaction statements are
   skipped (rule 4 reports them). It goes on after a migration with a problem and stops at the
   first that fails, since later ones build on it.
-- **A loss counts only in a table the migration does not name** in a `DELETE FROM` or `UPDATE`:
-  rows deleted, or references cleared by `ON DELETE SET NULL` or `SET DEFAULT`, beyond the rows
-  deleted. A migration that prunes a table on purpose passes; a rebuild of its parent that
-  cascades into it does not.
+- **A loss counts only in a table the migration does not name for it**: deleted rows in a table
+  it has no `DELETE FROM` (or `UPDATE OR REPLACE`) for, and references cleared by
+  `ON DELETE SET NULL` or `SET DEFAULT`, beyond the rows deleted, in a table it does not
+  `UPDATE`. A migration that prunes a table on purpose passes; a backfill beside a rebuild of
+  the table's parent that cascades into it does not.
 - **Only ordinary tables are seeded and counted.** A virtual table and its shadow tables belong
   to their module, and a generated row there means nothing.
 - **Each empty table gets one generated row before each migration**, parents first: a value of

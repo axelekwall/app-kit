@@ -133,20 +133,31 @@ function baseMigrations(app: string, ref: string, dir: string): Migration[] {
   try {
     git("rev-parse", "--verify", "--quiet", `${ref}^{commit}`)
   } catch {
-    throw new CheckMigrationsRefusal(
-      `${ref} is not a commit here; in CI, fetch the base branch (fetch-depth: 0)`,
-    )
+    throw new CheckMigrationsRefusal(`${ref} is not a commit here; fetch it first`)
   }
   // git takes and prints paths relative to the app's directory.
   const folder = dir.replaceAll("\\", "/")
   const prefix = `${folder}/`
-  return git("ls-tree", "-r", "--name-only", ref, "--", folder)
+  let listed: string
+  try {
+    listed = git("ls-tree", "-r", "--name-only", ref, "--", folder)
+  } catch (error) {
+    // A folder outside the repository, for one.
+    throw new CheckMigrationsRefusal(`cannot read ${dir} at ${ref}: ${firstLine(error)}`)
+  }
+  return listed
     .split("\n")
     .filter(
       (path) =>
         /^[^/]+\/migration\.sql$/.test(path.slice(prefix.length)) && path.startsWith(prefix),
     )
     .map((path) => ({ name: path.slice(prefix.length), sql: git("show", `${ref}:./${path}`) }))
+}
+
+function firstLine(error: unknown): string {
+  const stderr = (error as { stderr?: unknown }).stderr
+  const text = typeof stderr === "string" && stderr !== "" ? stderr : String(error)
+  return text.trim().split("\n")[0] ?? ""
 }
 
 /** The problems as the command prints them, one per line. */

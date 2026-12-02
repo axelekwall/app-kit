@@ -97,6 +97,19 @@ describe("app-kit check-migrations", () => {
     expect(missing.code).toBe(1)
   })
 
+  test("refuses a folder outside the repository with --base", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "app-kit-outside-"))
+    try {
+      await mkdir(join(outside, "20261201000000_init"))
+      await writeFile(join(outside, "20261201000000_init/migration.sql"), "CREATE TABLE x (id);")
+      const result = checkMigrations("--dir", outside, "--base", "main")
+      expect(result.stderr).toMatch(/^app-kit check-migrations: cannot read .* at main: /)
+      expect(result.code).toBe(1)
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
   test("takes an absolute folder", async () => {
     const result = checkMigrations("--dir", join(app, "migrations"), "--base", "main")
     expect(result.code).toBe(0)
