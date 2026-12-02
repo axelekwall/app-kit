@@ -1,0 +1,157 @@
+/**
+ * `app-kit check-migrations`: the migration standard's check, run by an app's
+ * `verify` and in CI. The rules are in `/sqlite` and `/sqlite/node`; this
+ * reads the folder, the base branch and the supplied rows for them.
+ */
+
+import { execFileSync } from "node:child_process"
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs"
+import { join, relative, resolve } from "node:path"
+
+import { readMigrations, type Migration } from "../sqlite/node/migrations.ts"
+import { replayMigrations, SuppliedRowsError } from "../sqlite/node/replay.ts"
+import {
+  checkHistory,
+  checkLayout,
+  checkStatements,
+  type FolderEntry,
+  type MigrationProblem,
+} from "../sqlite/rules.ts"
+
+export interface CheckMigrationsOptions {
+  /** The migrations folder, relative to the app. */
+  readonly dir: string
+  /** A git ref to hold the history against: the pull request's base branch. */
+  readonly base?: string
+  /** Allow the squash: every migration on the base replaced by one baseline. */
+  readonly squash: boolean
+  /** A file of `INSERT`s for tables whose CHECKs refuse the generated row. */
+  readonly rows?: string
+}
+
+export const CHECK_MIGRATIONS_USAGE =
+  "app-kit check-migrations [--dir <folder>] [--base <ref>] [--squash] [--rows <file>]"
+
+/** The options, or a message naming what is wrong with the arguments. */
+export function parseCheckMigrations(args: readonly string[]): CheckMigrationsOptions | string {
+  let dir = "migrations"
+  let base: string | undefined
+  let squash = false
+  let rows: string | undefined
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]
+    const value = () => {
+      const next = args[++index]
+      if (next === undefined || next.startsWith("--")) throw new UsageError(`${arg} needs a value`)
+      return next
+    }
+    try {
+      if (arg === "--dir") dir = value()
+      else if (arg === "--base") base = value()
+      else if (arg === "--rows") rows = value()
+      else if (arg === "--squash") squash = true
+      else return `unknown argument ${String(arg)}`
+    } catch (error) {
+      if (error instanceof UsageError) return error.message
+      throw error
+    }
+  }
+  if (squash && base === undefined) return "--squash needs --base"
+  return {
+    dir,
+    squash,
+    ...(base === undefined ? {} : { base }),
+    ...(rows === undefined ? {} : { rows }),
+  }
+}
+
+class UsageError extends Error {}
+
+/** A problem the check cannot get past: a missing folder, an unknown ref. */
+export class CheckMigrationsRefusal extends Error {}
+
+export interface CheckMigrationsResult {
+  readonly migrations: number
+  readonly problems: readonly MigrationProblem[]
+}
+
+export function checkMigrations(
+  app: string,
+  options: CheckMigrationsOptions,
+): CheckMigrationsResult {
+  if (!existsSync(resolve(app, options.dir))) {
+    throw new CheckMigrationsRefusal(`there is no folder ${options.dir}`)
+  }
+  // Real paths, so an absolute --dir through a symlink still lies inside the app for git.
+  const folder = realpathSync(resolve(app, options.dir))
+  const entries: FolderEntry[] = readdirSync(folder, { withFileTypes: true }).map((entry) => ({
+    name: entry.name,
+    files: entry.isDirectory() ? readdirSync(join(folder, entry.name)) : null,
+  }))
+  const head = readMigrations(folder)
+  const rows = options.rows === undefined ? undefined : readRows(resolve(app, options.rows))
+  const problems = [
+    ...checkLayout(entries),
+    ...head.flatMap(checkStatements),
+    ...(options.base === undefined
+      ? []
+      : checkHistory(baseMigrations(app, options.base, relative(realpathSync(app), folder)), head, {
+          squash: options.squash,
+        })),
+    ...replay(head, rows),
+  ]
+  return { migrations: head.length, problems }
+}
+
+function readRows(path: string): string {
+  try {
+    return readFileSync(path, "utf8")
+  } catch (error) {
+    throw new CheckMigrationsRefusal(`cannot read --rows ${path}: ${(error as Error).message}`)
+  }
+}
+
+function replay(head: readonly Migration[], rows: string | undefined): MigrationProblem[] {
+  try {
+    return replayMigrations(head, rows === undefined ? {} : { rows })
+  } catch (error) {
+    if (error instanceof SuppliedRowsError) throw new CheckMigrationsRefusal(error.message)
+    throw error
+  }
+}
+
+/** The migrations at `ref`, read through git from the app's directory. */
+function baseMigrations(app: string, ref: string, dir: string): Migration[] {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: app,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      // A squashed baseline with seed data can pass the default 1 MB.
+      maxBuffer: 1024 * 1024 * 1024,
+    })
+  try {
+    git("rev-parse", "--verify", "--quiet", `${ref}^{commit}`)
+  } catch {
+    throw new CheckMigrationsRefusal(
+      `${ref} is not a commit here; in CI, fetch the base branch (fetch-depth: 0)`,
+    )
+  }
+  // git takes and prints paths relative to the app's directory.
+  const folder = dir.replaceAll("\\", "/")
+  const prefix = `${folder}/`
+  return git("ls-tree", "-r", "--name-only", ref, "--", folder)
+    .split("\n")
+    .filter(
+      (path) =>
+        /^[^/]+\/migration\.sql$/.test(path.slice(prefix.length)) && path.startsWith(prefix),
+    )
+    .map((path) => ({ name: path.slice(prefix.length), sql: git("show", `${ref}:./${path}`) }))
+}
+
+/** The problems as the command prints them, one per line. */
+export function describeProblems(problems: readonly MigrationProblem[]): string {
+  return problems
+    .map((problem) => `  ${problem.migration ?? "(folder)"}: ${problem.message} [${problem.rule}]`)
+    .join("\n")
+}

@@ -15,12 +15,15 @@ export interface Migration {
  * `cf d1 migrations apply --pattern '<dir>/*\/migration.sql'` finds them.
  */
 export function readMigrations(dir: string): Migration[] {
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => `${entry.name}/migration.sql`)
-    .filter((name) => statSync(join(dir, name), { throwIfNoEntry: false })?.isFile() === true)
-    .toSorted(compareMigrationNames)
-    .map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") }))
+  return (
+    readdirSync(dir, { withFileTypes: true })
+      // cf's `<dir>/*/migration.sql` skips hidden folders.
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+      .map((entry) => `${entry.name}/migration.sql`)
+      .filter((name) => statSync(join(dir, name), { throwIfNoEntry: false })?.isFile() === true)
+      .toSorted(compareMigrationNames)
+      .map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") }))
+  )
 }
 
 /** The table exactly as `cf` and `applyD1Migrations` create it. */
@@ -99,7 +102,7 @@ export function applyPending(
  * How many rows `PRAGMA foreign_key_check` reports for each foreign key. Counted
  * per key rather than listed per row, since a table rebuild renumbers rowids.
  */
-function foreignKeyViolations(file: DatabaseSync): Map<string, number> {
+export function foreignKeyViolations(file: DatabaseSync): Map<string, number> {
   const counts = new Map<string, number>()
   for (const row of file.prepare("PRAGMA foreign_key_check").all()) {
     const key = `${String(row.table)} → ${String(row.parent)} (key ${String(row.fkid)})`

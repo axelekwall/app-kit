@@ -22,6 +22,7 @@ the package is [docs/plan.md](docs/plan.md).
 | `@axelekwall/app-kit/tsconfig.json` | The TypeScript base | `extends` |
 | `.github/workflows/worker.yml` | The gate, a deploy dry run, D1 migrations and the deploy on `main`; the optional standalone image | `uses:` at the same tag, written by sync |
 | `app-kit sync` / `app-kit check` | Writes the shared blocks of `AGENTS.md` and `CLAUDE.md` and the shared files; reports drift | A package script, and a test in each app |
+| `app-kit check-migrations` | Holds the migrations folder to the migration standard: its layout, what a migration may say, a replay with a row in every table, and the history against the base branch | In `verify`, and with `--base` in CI |
 | `@axelekwall/app-kit/sqlite` | The database contract: `AppDatabase`, `constraintViolationOf`, the revision guard, chunking, the migration order | `import`, with `drizzle-orm` as the app's own dependency |
 | `@axelekwall/app-kit/sqlite/node` | The contract on `node:sqlite`: `nodeDatabase`, `readMigrations`, `applyMigrations` into `d1_migrations`, and `openDatabase`, the standalone build's open lifecycle with `adoptBaseline` | `import`, on Node only |
 | `@axelekwall/app-kit/sqlite/d1` | `d1Database`: Drizzle's D1 driver typed as the contract | `import`, in a Worker |
