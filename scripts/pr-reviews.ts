@@ -2,11 +2,11 @@
  * Review threads that still need an answer, for one pull request or every open
  * one.
  *
- *   bun scripts/pr-reviews.ts              every open pull request
- *   bun scripts/pr-reviews.ts 42 43        the named pull requests
- *   bun scripts/pr-reviews.ts --all        include resolved threads
- *   bun scripts/pr-reviews.ts --json       machine-readable output
- *   bun scripts/pr-reviews.ts reply <thread-id> <body>
+ *   node scripts/pr-reviews.ts              every open pull request
+ *   node scripts/pr-reviews.ts 42 43        the named pull requests
+ *   node scripts/pr-reviews.ts --all        include resolved threads
+ *   node scripts/pr-reviews.ts --json       machine-readable output
+ *   node scripts/pr-reviews.ts reply <thread-id> <body>
  *                                          reply to a review thread
  *
  * A review thread is handled when it is fixed in the pull request it belongs
@@ -16,6 +16,9 @@
  * Managed by app-kit: `app-kit sync` writes this file and a test fails when it
  * drifts. Change it in the app-kit repository.
  */
+
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
 
 interface Comment {
   readonly author: { readonly login: string } | null
@@ -63,20 +66,20 @@ mutation($thread: ID!, $body: String!) {
   }
 }`
 
+const run = promisify(execFile)
+
 async function gh(args: readonly string[]): Promise<string> {
-  const child = Bun.spawn(["gh", ...args], { stdout: "pipe", stderr: "pipe" })
-  const [code, out, err] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ])
-  if (code !== 0) throw new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${err.trim()}`)
-  return out
+  try {
+    return (await run("gh", args, { maxBuffer: 64 * 1024 * 1024 })).stdout
+  } catch (error) {
+    // execFile leaves stderr empty when gh is missing or says nothing; the error still says why.
+    const stderr = (error as { stderr?: string }).stderr || String(error)
+    throw new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${stderr.trim()}`)
+  }
 }
 
 async function repository(): Promise<{ owner: string; name: string }> {
-  const child = Bun.spawn(["git", "remote", "get-url", "origin"], { stdout: "pipe" })
-  const url = (await new Response(child.stdout).text()).trim()
+  const url = (await run("git", ["remote", "get-url", "origin"])).stdout.trim()
   const match = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(url)
   if (match?.[1] === undefined || match[2] === undefined) {
     throw new Error(`origin is not a GitHub repository: ${url}`)
@@ -133,11 +136,11 @@ async function reply(thread: string, body: string): Promise<void> {
   console.log(`Replied: ${url}`)
 }
 
-const argv = Bun.argv.slice(2)
+const argv = process.argv.slice(2)
 if (argv[0] === "reply") {
   const [, thread, ...words] = argv
   if (thread === undefined || words.length === 0) {
-    console.error("Usage: bun scripts/pr-reviews.ts reply <thread-id> <body>")
+    console.error("Usage: node scripts/pr-reviews.ts reply <thread-id> <body>")
     process.exit(1)
   }
   await reply(thread, words.join(" "))

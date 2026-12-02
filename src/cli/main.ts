@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * The `app-kit` command.
  *
@@ -6,7 +6,7 @@
  *   app-kit check    report what sync would change, and exit 1 if anything would
  */
 
-import { type Drift, drift, SyncRefusal, sync } from "./sync"
+import { type Drift, drift, SyncRefusal, sync } from "./sync.ts"
 
 const USAGE = "Usage: app-kit <sync|check>"
 
@@ -15,7 +15,7 @@ function describe(change: Drift): string {
   return `  ${change.path}: ${what}`
 }
 
-const [command, ...rest] = Bun.argv.slice(2)
+const [command, ...rest] = process.argv.slice(2)
 if (rest.length > 0 || (command !== "sync" && command !== "check")) {
   console.error(USAGE)
   process.exit(2)

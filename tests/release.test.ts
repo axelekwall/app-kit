@@ -6,11 +6,15 @@
  * catches the missing section in the release pull request instead.
  */
 
-import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 
-const ROOT = `${import.meta.dir}/..`
-const { version } = (await Bun.file(`${ROOT}/package.json`).json()) as { version: string }
-const CHANGELOG = await Bun.file(`${ROOT}/CHANGELOG.md`).text()
+import { describe, expect, test } from "vite-plus/test"
+
+const ROOT = join(import.meta.dirname, "..")
+const read = (path: string) => readFileSync(join(ROOT, path), "utf8")
+const { version } = JSON.parse(read("package.json")) as { version: string }
+const CHANGELOG = read("CHANGELOG.md")
 
 describe("the package version", () => {
   // Plain MAJOR.MINOR.PATCH: tags are `vX.Y.Z`, with no prerelease or build part.

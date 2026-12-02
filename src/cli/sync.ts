@@ -12,11 +12,28 @@
  * with the file named.
  */
 
-import { chmod, mkdir, stat } from "node:fs/promises"
+import { existsSync, readFileSync } from "node:fs"
+import { chmod, mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 
-/** The package root: this file is `src/cli/sync.ts` inside it. */
-export const KIT_ROOT = join(import.meta.dir, "..", "..")
+const PACKAGE_NAME = "@axelekwall/app-kit"
+
+/** The nearest directory above `from` holding app-kit's own `package.json`. */
+function packageRoot(from: string): string {
+  for (let directory = from; ; directory = dirname(directory)) {
+    const manifest = join(directory, "package.json")
+    if (existsSync(manifest)) {
+      const { name } = JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }
+      if (name === PACKAGE_NAME) return directory
+    }
+    if (dirname(directory) === directory) {
+      throw new Error(`No ${PACKAGE_NAME} package.json above ${from}.`)
+    }
+  }
+}
+
+/** The package root, found from this file whether it runs as source or built. */
+export const KIT_ROOT = packageRoot(import.meta.dirname)
 
 export const CONFIG_FILE = "app-kit.json"
 
@@ -28,7 +45,7 @@ const COPIED_FILES = [
   "scripts/pr-reviews.ts",
   "tests/agents-commands.test.ts",
   "tests/app-kit.test.ts",
-  "tests/bun-version.test.ts",
+  "tests/toolchain.test.ts",
 ] as const
 
 const EXECUTABLE_FILES: ReadonlySet<string> = new Set([".githooks/pre-push"])
@@ -163,16 +180,16 @@ export function replaceBlock(appText: string, kitText: string, path: string): st
   return appText.slice(0, app.start) + kitText.slice(kit.start, kit.end) + appText.slice(app.end)
 }
 
-/** The Biome base's `formatter.lineWidth`. */
+/** The shared formatter's `printWidth`. */
 const LINE_WIDTH = 100
 
 /**
- * `value` as JSON laid out the way Biome formats it, so a synced file passes the
- * app's own check: two-space indents, and a list of strings on one line when it
- * fits, since Biome collapses those. Lists of anything else stay expanded, which
- * matches Biome only because the settings hold none.
+ * `value` as JSON laid out the way the shared formatter (Oxfmt) lays it out, so a
+ * synced file passes the app's own check: two-space indents, and a list of
+ * strings on one line when it fits, since Oxfmt collapses those. Lists of
+ * anything else stay expanded, which matches only because the settings hold none.
  */
-export function biomeJson(value: unknown): string {
+export function formattedJson(value: unknown): string {
   const text = JSON.stringify(value, null, 2)
   const list = /^( *)("(?:[^"\\]|\\.)*": )?\[\n((?: *"(?:[^"\\]|\\.)*",?\n)+) *\](,?)$/gm
   return `${text.replace(list, (whole, indent: string, key = "", items: string, comma: string) => {
@@ -194,7 +211,7 @@ export function biomeJson(value: unknown): string {
 export function settings(kitText: string, config: Config): string {
   const base = JSON.parse(kitText) as { permissions: { allow: string[] } }
   const allow = [...new Set([...base.permissions.allow, ...config.permissions.allow])]
-  return biomeJson({ ...base, permissions: { ...base.permissions, allow } })
+  return formattedJson({ ...base, permissions: { ...base.permissions, allow } })
 }
 
 /**
@@ -224,9 +241,7 @@ export function ciWorkflow(ci: CiConfig, version: string): string {
     "# A newer push to a pull request supersedes its in-flight run. Runs on main are",
     "# never cancelled, so every merge gets its image.",
     "concurrency:",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression
     "  group: ${{ github.workflow }}-${{ github.ref }}",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression
     "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
     "",
     "permissions:",
@@ -250,8 +265,12 @@ export function ciWorkflow(ci: CiConfig, version: string): string {
 }
 
 async function readText(path: string): Promise<string | null> {
-  const file = Bun.file(path)
-  return (await file.exists()) ? await file.text() : null
+  try {
+    return await readFile(path, "utf8")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null
+    throw error
+  }
 }
 
 async function isExecutable(path: string): Promise<boolean> {
@@ -272,17 +291,19 @@ export async function plan(app: string, kit: string = KIT_ROOT): Promise<Planned
   for (const path of BLOCK_FILES) {
     const appText = await readText(join(app, path))
     if (appText === null) throw new SyncRefusal(`${path} is missing.`)
-    const kitText = await Bun.file(join(kit, path)).text()
+    const kitText = await readFile(join(kit, path), "utf8")
     planned.push({ path, content: replaceBlock(appText, kitText, path), executable: false })
   }
   for (const path of COPIED_FILES) {
-    const content = await Bun.file(join(kit, path)).text()
+    const content = await readFile(join(kit, path), "utf8")
     planned.push({ path, content, executable: EXECUTABLE_FILES.has(path) })
   }
-  const kitSettings = await Bun.file(join(kit, SETTINGS_FILE)).text()
+  const kitSettings = await readFile(join(kit, SETTINGS_FILE), "utf8")
   planned.push({ path: SETTINGS_FILE, content: settings(kitSettings, config), executable: false })
   if (config.ci !== undefined) {
-    const { version } = (await Bun.file(join(kit, "package.json")).json()) as { version: string }
+    const { version } = JSON.parse(await readFile(join(kit, "package.json"), "utf8")) as {
+      version: string
+    }
     planned.push({ path: CI_FILE, content: ciWorkflow(config.ci, version), executable: false })
   }
   return planned
@@ -316,7 +337,7 @@ export async function sync(app: string, kit: string = KIT_ROOT): Promise<Drift[]
     if (file === undefined) continue
     const target = join(app, path)
     await mkdir(dirname(target), { recursive: true })
-    await Bun.write(target, file.content)
+    await writeFile(target, file.content)
     if (file.executable) await chmod(target, 0o755)
   }
   return changed

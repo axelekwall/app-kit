@@ -187,7 +187,9 @@ through. The list keeps routine work prompt-free and now closes those forms.
   later flag.
 - **`bun *` stays.** Narrowing it to `bun run`, `bun test` and `bun install` would not contain
   anything, since any script can run any code; `bun publish` is denied, with its `mise exec`
-  form, because a deny rule does not match past `mise exec --`.
+  form, because a deny rule does not match past `mise exec --`. Since D12 the same reasoning
+  covers `pnpm *`, `vp *`, `vpx *` and `node *`, which replace the Bun entries; `pnpm publish`,
+  `vp pm publish` and `npm publish` are denied, each with its `mise exec` form.
 - **The matcher's limits.** The rules match the command text after Claude Code splits compound
   commands and strips wrappers such as `timeout`. They do not match `git -C . push`, combined
   short flags such as `-uf`, or a tag pushed by name, and they are not a security boundary;
@@ -255,3 +257,42 @@ The cost: the lockfile pins the package to a commit, but GitHub resolves `uses: 
 the run starts, so a moved tag would change the job that builds and publishes an app's image
 without a commit in the app. The mitigation is D6: tags are created only by the release
 workflow on a merged bump, `main` is protected, and agents never create or push tags.
+
+## D12 — pnpm, Node 26 and Vite+ replace Bun and Biome
+
+**Date:** 2026-12-01 · **Status:** accepted-by-default (the toolchain itself is the owner's
+decision in issue #16)
+
+Bun cannot run on Workers, and wowget's service already runs on pnpm, Node 26 and Vite+. app-kit
+takes the same setup, so the apps and wowget share one toolchain.
+
+- **Pins.** Node in `.node-version` (what `setup-vp` installs), its major in `engines.node` and
+  the exact version in `mise.toml`; pnpm in `packageManager` and `mise.toml`.
+  `tests/toolchain.test.ts`, a managed file, holds them equal and replaces
+  `tests/bun-version.test.ts`. `mise.toml` stays for contributors whose shell does not activate
+  mise; it is read with a regular expression, since Node has no TOML parser.
+- **pnpm settings live in `pnpm-workspace.yaml`**, copied from wowget's service: a catalog for
+  `vite`, `vitest` and `vite-plus` with overrides so every package resolves the same ones, and
+  `savePrefix: ""` for exact versions. pnpm's default linker is already isolated.
+- **Commands are `package.json` scripts run with `vp run`**, not `vite.config.ts` tasks. Scripts
+  are not cached by `vp run`, which is what a gate needs, and the command-block test keeps
+  reading `package.json`. `typecheck` goes: `vp check` runs the type checks with `typeAware` and
+  `typeCheck` on.
+- **The formatter keeps the Biome base's style**: 100 columns, double quotes, no semicolons, and
+  sorted imports, so the apps' sources change as little as possible when they move. Markdown is
+  not formatted: Biome never touched it, and Oxfmt pads every table row to the widest cell, so a
+  one-word edit would rewrite the table.
+- **Node APIs in the command and the tests.** `Bun.file` and `Bun.write` become `node:fs`,
+  `Bun.spawn` becomes `node:child_process`, `Bun.YAML` becomes the `yaml` dev dependency, and the
+  tests import from `vite-plus/test`, as wowget's do. Imports name their `.ts` extension, which
+  Node's type stripping needs.
+- **The package root is found by walking up** from the running file to the `package.json` named
+  `@axelekwall/app-kit`, so the same code works from `src/` and, after the build, from `dist/`.
+- **`tests/config-bases.test.ts` goes with Biome.** It installed the package with Bun and ran
+  Biome and `tsc`; the build's consumer test replaces it with one that installs a packed tarball
+  with pnpm and runs on Node.
+- **`.claude/settings.json` is unchanged.** Its allow list names `bun`, and pnpm, `vp` and `node`
+  commands now prompt. Changing the list needs the owner's approval, so the change is proposed
+  rather than made.
+- **`image.yml`'s `verify` job moves to `setup-vp`** so app-kit's own CI stays green; the
+  workflow itself is replaced later in this stack.
