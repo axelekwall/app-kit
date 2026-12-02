@@ -716,7 +716,7 @@ Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #2
   Next: PR 2, `/sqlite/node`.
 - 2026-12-02: PR 2 (#31), `/sqlite/node` (D23). Next: PR 3, `/sqlite/d1` and the behaviour
   suite on workerd and Node.
-- 2026-12-02: PR 3, `/sqlite/d1`, `/sqlite/testing`, and the `workerd` Vitest project (D24). The
+- 2026-12-02: PR 3 (#32), `/sqlite/d1`, `/sqlite/testing`, and the `workerd` Vitest project (D24). The
   suite passes on both targets. Locally, a global `vp` whose own Vitest differs from the
   project's fails every Cloudflare-pool test (wowget's too) with "Cannot read properties of
   undefined (reading 'config')"; the project's `./node_modules/.bin/vp` passes. The plugin's
