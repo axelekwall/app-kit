@@ -72,18 +72,21 @@ export function dumpRows(file: DatabaseSync): string {
   const hasSequence =
     file.prepare("SELECT 1 FROM sqlite_master WHERE name = 'sqlite_sequence'").get() !== undefined
   if (hasSequence) {
-    for (const row of file.prepare("SELECT name, seq FROM sqlite_sequence ORDER BY name").all()) {
+    const counters = file.prepare("SELECT name, seq FROM sqlite_sequence ORDER BY name")
+    // A counter can pass 2^53, where a number would round it.
+    counters.setReadBigInts(true)
+    for (const row of counters.all()) {
       if (!tables.includes(String(row.name))) continue
-      lines.push(...sequenceStatements(String(row.name), Number(row.seq)))
+      lines.push(...sequenceStatements(String(row.name), row.seq ?? null))
     }
   }
   return `${lines.join("\n")}\n`
 }
 
-function sequenceStatements(table: string, seq: number): string[] {
+function sequenceStatements(table: string, seq: SQLOutputValue): string[] {
   return [
     `DELETE FROM sqlite_sequence WHERE name = ${literal(table)};`,
-    `INSERT INTO sqlite_sequence (name, seq) VALUES (${literal(table)}, ${seq});`,
+    `INSERT INTO sqlite_sequence (name, seq) VALUES (${literal(table)}, ${literal(seq)});`,
   ]
 }
 

@@ -358,6 +358,19 @@ describe("the dump", () => {
     expect(copy.prepare("SELECT max(id) AS id FROM s").get()?.id).toBe(4)
   })
 
+  test("keeps an AUTOINCREMENT counter beyond 2^53 exact", () => {
+    const schema = "CREATE TABLE s (id integer PRIMARY KEY AUTOINCREMENT, v text);"
+    const file = new DatabaseSync(":memory:")
+    file.exec(`${schema} INSERT INTO s VALUES (9007199254740993, 'a');`)
+    const copy = new DatabaseSync(":memory:")
+    copy.exec(schema)
+    const { inserts, sequences } = parseDump(dumpRows(file))
+    for (const statement of [...inserts, ...sequences]) copy.exec(statement)
+    const seq = copy.prepare("SELECT seq FROM sqlite_sequence WHERE name = 's'")
+    seq.setReadBigInts(true)
+    expect(seq.get()?.seq).toBe(9007199254740993n)
+  })
+
   test("counts the rows of a multi-row INSERT", () => {
     expect(parseDump("INSERT INTO t VALUES ('a', '(x)'), ('b', 2);").rows).toEqual(
       new Map([["t", 2]]),
