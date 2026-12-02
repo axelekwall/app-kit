@@ -156,6 +156,16 @@ describe("replayMigrations", () => {
     ).toEqual([])
   })
 
+  test("still finds a cascade into a table the migration only updates", () => {
+    const backfill = kitRebuild()
+    expect(
+      replayMigrations([
+        tree(" ON DELETE CASCADE"),
+        { ...backfill, sql: `UPDATE \`child\` SET \`id\` = \`id\`;${BREAK}${backfill.sql}` },
+      ]).map((problem) => problem.message),
+    ).toEqual(["deletes 1 of 1 rows from child", "deletes 1 of 1 rows from grandchild"])
+  })
+
   test("seeds around a migration's own rows with id 1, and skips FTS5's tables", () => {
     expect(
       replayMigrations([

@@ -22,8 +22,8 @@ export class SuppliedRowsError extends Error {}
  * as D1 runs it. Before each migration every empty table gets a row, so a
  * migration that loses rows or references through a foreign key action (a
  * cascade, SET NULL), leaves a broken reference, or fails on the rows D1's
- * database will hold is found here. Rows a migration deletes or updates
- * itself, in a table it names, are its own business. A table that cannot be
+ * database will hold is found here. Rows a migration deletes itself, and
+ * references it updates itself, in a table it names, are its own business. A table that cannot be
  * given a row is reported as untestable rather than skipped. The replay stops
  * at the first migration that fails, since later ones build on it.
  */
@@ -100,7 +100,7 @@ function replay(
   const after = rowCounts(file)
   for (const [table, count] of before) {
     const now = after.get(table)
-    if (now !== undefined && now < count && !own.has(table.toLowerCase())) {
+    if (now !== undefined && now < count && !own.deletes.has(table.toLowerCase())) {
       found.push(problem(`deletes ${count - now} of ${count} rows from ${table}`))
     }
   }
@@ -111,7 +111,7 @@ function replay(
     // References lost with their rows are reported as deleted rows above.
     const deleted = (before.get(table) ?? 0) - (after.get(table) ?? 0)
     const cleared = now === undefined ? 0 : count - now - Math.max(deleted, 0)
-    if (cleared > 0 && !own.has(table.toLowerCase())) {
+    if (cleared > 0 && !own.updates.has(table.toLowerCase())) {
       found.push(problem(`clears ${cleared} of ${count} references in ${key}`))
     }
   }
@@ -124,23 +124,38 @@ function replay(
 
 const TRANSACTION = new Set(["BEGIN", "COMMIT", "END", "ROLLBACK", "SAVEPOINT", "RELEASE"])
 
-/** The tables a migration deletes from or updates by name, in lower case. */
-function tablesWrittenBy(statements: readonly Statement[]): Set<string> {
-  const tables = new Set<string>()
+/**
+ * The tables a migration names, in lower case: those it may delete rows from
+ * (`DELETE FROM`, `UPDATE OR REPLACE`), and those it may clear references in
+ * (any `UPDATE`, and the former).
+ */
+function tablesWrittenBy(statements: readonly Statement[]): {
+  deletes: Set<string>
+  updates: Set<string>
+} {
+  const deletes = new Set<string>()
+  const updates = new Set<string>()
   for (const { tokens } of statements) {
     const first = tokens[0]?.text.toUpperCase()
     let at = first === "DELETE" && tokens[1]?.text.toUpperCase() === "FROM" ? 2 : -1
+    let deleting = at !== -1
     if (first === "UPDATE") {
       at = 1
-      // UPDATE OR REPLACE t …
-      if (tokens[1]?.text.toUpperCase() === "OR") at = 3
+      // UPDATE OR REPLACE t … deletes the rows it conflicts with.
+      if (tokens[1]?.text.toUpperCase() === "OR") {
+        deleting = tokens[2]?.text.toUpperCase() === "REPLACE"
+        at = 3
+      }
     }
     // A schema-qualified name: main.t.
     if (at !== -1 && tokens[at + 1]?.text === ".") at += 2
     const name = tokens[at]
-    if (at !== -1 && name !== undefined) tables.add(identifierName(name).toLowerCase())
+    if (at === -1 || name === undefined) continue
+    const table = identifierName(name).toLowerCase()
+    updates.add(table)
+    if (deleting) deletes.add(table)
   }
-  return tables
+  return { deletes, updates }
 }
 
 /**
