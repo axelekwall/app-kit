@@ -16,9 +16,9 @@ is labelled with how it was established:
   was kept.
 - **source:** read in the installed package's code.
 - **docs:** Cloudflare's documentation only.
-
-No fact here was checked against a remote D1 database. Creating one is an external action,
-so the remote checks are a step of their own before implementation (see "Decisions").
+- **remote:** ran against a throwaway D1 database in the owner's account on 2026-12-02,
+  through the D1 HTTP API (`cf d1 query --batch` and `cf d1 migrations apply`). The database
+  was deleted afterwards. See "The remote D1 check" for what this covers and what it does not.
 
 ## What differs from the issue
 
@@ -76,7 +76,9 @@ CREATE TABLE IF NOT EXISTS "d1_migrations"(
   - `cf --local` sends the file and the insert as one batch (source). A migration whose second
     statement failed left neither its table nor its row (cli).
   - `cf` without `--local` sends the file and the insert as one `query` call to the D1 HTTP
-    API (source). Whether that call is atomic is not verified.
+    API (source). That call is atomic (remote): with one good migration and one whose third
+    statement failed, the good one was applied and recorded, the failing one left neither its
+    table nor its row, and `cf` stopped there.
 - The plugin's splitter keeps `--> statement-breakpoint` as a leading SQL comment on the next
   statement, which is harmless, and keeps a trigger body with `;` inside it as one statement
   (ran). `cf`'s splitter was not tested on triggers.
@@ -149,12 +151,18 @@ statement of a batch; primary key was also tested as the first (ran):
 
 - D1 errors carry nothing structured: the kind and target are only in the message text. The
   D1 `Error` has the same text without `D1_ERROR: ` as its `cause`.
+- Remote D1 gave the same text for all five kinds, single and as the second statement of a
+  batch, with the batch rolled back each time (remote). Through the HTTP API the message has
+  `[7500]` in front instead of `D1_ERROR: `, so the recognition must find the
+  `… constraint failed…(extended: SQLITE_CONSTRAINT_…)` part anywhere in the message rather
+  than at its start.
 - `node:sqlite` errors have `code: "ERR_SQLITE_ERROR"`, the numeric extended `errcode` and
   `errstr: "constraint failed"`.
 - Drizzle wraps a failing single statement in `DrizzleQueryError` with the driver's error as
   `cause`. A failing batch throws the driver's error unwrapped (ran, both).
-- Unique indexes on expressions name the index (`index 'x_unique'`) rather than columns. That
-  form was not tested on D1.
+- Unique indexes on expressions name the index rather than columns: remote D1 reported
+  `UNIQUE constraint failed: index 'c_qty_expr_unique': SQLITE_CONSTRAINT (extended:
+  SQLITE_CONSTRAINT_UNIQUE)` (remote).
 
 ### Foreign keys in migrations
 
@@ -170,8 +178,12 @@ rows that reference `child`:
   saving and restoring `child` around the rebuild still lost every `grandchild`.
 - **The same rebuild of a table referenced without an action** (`NO ACTION`):
   - as Kit writes it, the batch fails with `FOREIGN KEY constraint failed`;
-  - with `PRAGMA defer_foreign_keys=ON`, it fails at commit (local workerd reports this as
-    "internal error" and breaks the input gate; the remote message is not verified);
+  - with `PRAGMA defer_foreign_keys=ON`, it fails at commit. Local workerd reports this as
+    "internal error" and breaks the input gate. Remote D1 reports `D1 DB was reset and rolled
+    back to its last known good state because the application left the database in a state
+    where constraints were violated: FOREIGN KEY constraint failed: SQLITE_CONSTRAINT
+    (extended: SQLITE_CONSTRAINT_FOREIGNKEY)`, and the data is unchanged (remote). A deferred
+    violation left by an ordinary write gives the same message (remote);
   - with `PRAGMA defer_foreign_keys=ON` first and `PRAGMA defer_foreign_keys=OFF` last, it
     succeeds and every child row stays. Cloudflare documents that `OFF` discards outstanding
     violations rather than reporting them (docs), so this also commits real violations.
@@ -199,7 +211,8 @@ On `node:sqlite` (ran):
 ### Limits
 
 - 100 bound parameters per query: a Drizzle multi-row insert of 40 rows × 3 columns failed on
-  workerd with `too many SQL variables` (ran). The same insert succeeded on `node:sqlite`, so
+  workerd with `too many SQL variables` (ran). On remote D1, 99 parameters succeeded and 102
+  failed with `too many SQL variables at offset 409: SQLITE_ERROR` (remote). The same insert succeeded on `node:sqlite`, so
   only the D1 tests catch it.
 - 100 KB per statement, also per statement inside a batch; 1,000 queries per invocation on
   Workers Paid (50 on Free), a batch counting as one (docs).
@@ -279,8 +292,10 @@ export class ConstraintViolation extends Error {
 
 /**
  * The violation behind an error from either driver, wherever it sits in the cause chain
- * (Drizzle wraps single statements and not batches). Reads the D1 message's
- * `(extended: SQLITE_CONSTRAINT_…)` or `node:sqlite`'s `errcode`. Null for anything else.
+ * (Drizzle wraps single statements and not batches). Reads the
+ * `(extended: SQLITE_CONSTRAINT_…)` part wherever it sits in a D1 message (after `D1_ERROR: `,
+ * `[7500] ` or D1's reset notice for a deferred violation), or `node:sqlite`'s `errcode`.
+ * Null for anything else.
  */
 export function constraintViolationOf(problem: unknown): ConstraintViolation | null
 
@@ -613,22 +628,35 @@ They are logged as D19 to D21 in `docs/decisions.md`.
 | Rule 5 of the check | Untestable tables are reported, and an app may supply its own row for one | D20 |
 | A post-apply check on D1 | `worker.yml` runs `PRAGMA foreign_key_check` after applying and fails the job on any row, before the deploy | D20 |
 | Moving data | The D1 HTTP API's export and import, through a small app-kit script; no Wrangler | D21 |
-| Remote D1 checks | A step before implementation, below | |
+| Remote D1 checks | Run on 2026-12-02, below | |
 
 ### The remote D1 check
 
-Before implementation, an agent creates one throwaway D1 database (for example
-`app-kit-spike`) in the owner's account, runs five checks against it, and deletes it. It asks
-the owner once before creating it. The five checks:
+With the owner's approval, an agent created one throwaway D1 database in the owner's account
+on 2026-12-02, ran five checks against it through the D1 HTTP API, and deleted it (a lookup
+afterwards returned 404). Every check agreed with workerd:
 
-1. the constraint error messages and their `(extended: …)` part, for all five kinds;
-2. the cascade on a Kit rebuild of a referenced table, and the two recipes;
-3. the error a deferred foreign-key violation gives at commit;
-4. whether `cf`'s remote apply of one migration is atomic when a statement fails;
-5. the 100-parameter limit.
+1. **Constraint errors:** the same SQLite text and `(extended: …)` part for all five kinds,
+   single and in a batch, and for a unique expression index. The batch rolled back each time.
+   The `CASE` revision guard aborted its batch, and the `changes()` skip inserted in the fresh
+   case and not in the stale one. `BEGIN` was refused, and `PRAGMA foreign_keys=OFF` left
+   `foreign_keys` at 1.
+2. **Kit rebuild of a cascading parent:** the child and grandchild tables were emptied, with
+   `foreign_keys=OFF` and with `defer_foreign_keys=ON`. The subtree recipe kept every row,
+   `PRAGMA foreign_key_check` was empty, and a later delete still cascaded.
+3. **Deferred violation at commit:** a real error (quoted under "Foreign keys in
+   migrations"), where local workerd says "internal error". The `NO ACTION` rebuild as Kit
+   writes it failed, and with `defer_foreign_keys` on and then off it kept every row.
+4. **`cf d1 migrations apply` without `--local`:** atomic per migration.
+5. **Bound parameters:** 99 succeeded, 102 failed.
 
-Where a remote result differs from the local one, this document is corrected before the code
-relies on it.
+One design change follows: the HTTP API prefixes messages with `[7500]` rather than
+`D1_ERROR: `, and a deferred violation adds D1's reset notice in front, so
+`constraintViolationOf` finds the constraint text anywhere in the message.
+
+What this does not cover: these checks used the HTTP API, not a Worker's D1 binding, since
+reaching the binding remotely needs a deployed Worker. The binding's `D1_ERROR: ` prefix and
+its batch behaviour are verified on workerd only. The first app deploy on D1 exercises them.
 
 ## Spikes
 
@@ -650,3 +678,6 @@ Active: none.
   open questions; implementation starts after #16 is merged.
 - 2026-12-02: the owner's answers folded in as decisions D19 to D21. Next: the remote D1 check,
   with the owner's go-ahead, once the v0.2 stack (#19 to #26) is merged; then implementation.
+- 2026-12-02: rebased on 0.2.0. The remote D1 check ran against a throwaway database, which was
+  deleted afterwards; every result matched workerd, and error recognition no longer assumes
+  the message starts with `D1_ERROR: `. Next: implementation.
