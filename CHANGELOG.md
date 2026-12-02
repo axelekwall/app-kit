@@ -4,7 +4,7 @@ One section per release, newest first. Versions are SemVer; while in `0.x`, a br
 bumps the minor version. "Upgrade" lists what an app must do when it bumps to that release,
 besides bumping the version and running the install and `kit:sync`.
 
-## Unreleased
+## 0.2.0
 
 The Workers direction (#16, D12 to D18).
 
@@ -42,8 +42,9 @@ The Workers direction (#16, D12 to D18).
 
 For bikestack and homeflow, as part of each app's move to Workers, in its own repository:
 
-- The dependency: replace `github:axelekwall/app-kit#v0.1.2` with the release's tarball URL
-  (README, "Using it in an app").
+- The dependency: replace `github:axelekwall/app-kit#v0.1.2` with the release's tarball URL,
+  `https://github.com/axelekwall/app-kit/releases/download/v0.2.0/app-kit-0.2.0.tgz` (README,
+  "Using it in an app").
 - The toolchain: `pnpm-workspace.yaml` with the `vite-plus` catalog and overrides from app-kit's
   own, `.node-version`, `packageManager` (pnpm), `engines.node`, and `mise.toml` pinning Node and
   pnpm if the app keeps one. Delete `.bun-version`, `bun.lock` and `bunfig.toml`.

@@ -5,9 +5,10 @@ database (or a Node image with SQLite), a React SPA, and coding agents doing mos
 Each app pins an exact release. Bumping it brings the app the shared code, configuration, CI and
 agent workflow.
 
-**Status:** `0.1.2` carries the agent workflow, the configuration bases and CI, on Bun. The next
-release moves to Workers, pnpm, Node and Vite+ ([#16](https://github.com/axelekwall/app-kit/issues/16),
-[docs/plans/v0.2-workers.md](docs/plans/v0.2-workers.md)). No application code yet. See
+**Status:** `0.2.0` moves the agent workflow, the configuration bases and CI to Workers, pnpm,
+Node and Vite+ ([#16](https://github.com/axelekwall/app-kit/issues/16),
+[docs/plans/v0.2-workers.md](docs/plans/v0.2-workers.md)). No application code yet; the database
+contract is next ([#17](https://github.com/axelekwall/app-kit/issues/17)). See
 [CHANGELOG.md](CHANGELOG.md).
 
 The standard this implements is [docs/app-standard.md](docs/app-standard.md), and the plan for
