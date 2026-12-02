@@ -2,7 +2,64 @@
 
 One section per release, newest first. Versions are SemVer; while in `0.x`, a breaking change
 bumps the minor version. "Upgrade" lists what an app must do when it bumps to that release,
-besides bumping the tag and running `bun install` and `bun run kit:sync`.
+besides bumping the version and running the install and `kit:sync`.
+
+## Unreleased
+
+The Workers direction (#16, D12 to D17). The release that carries it is cut once the owner has
+chosen how the built package ships; until then nothing here is tagged.
+
+- **pnpm, Node 26 and Vite+ replace Bun and Biome** (D12). `vp check` runs Oxfmt, Oxlint and the
+  type checks; `vp test` runs Vitest. The commands in the shared blocks are `vp run …`,
+  `pnpm install` and `node scripts/pr-reviews.ts`.
+- **The package ships JavaScript built by `vp pack`** (D13), since Node does not strip types
+  inside `node_modules`. `bin` and the exports point at `dist/`.
+- **`@axelekwall/app-kit/vite-plus`** exports the shared `fmt` and `lint` blocks (D14), in place
+  of `@axelekwall/app-kit/biome.json`, which is removed. `vite-plus` is an exact peer dependency.
+- **`@axelekwall/app-kit/tsconfig.json`** no longer sets `types` (it named `bun`), and adds
+  `erasableSyntaxOnly`, which Node's type stripping needs.
+- **`.github/workflows/worker.yml` replaces `image.yml`** (D15): the gate, a deploy dry run, and on
+  `main` the D1 migrations and the deploy, each one of the app's scripts; the standalone image
+  is opt-in.
+- **Sync works on the repository** (D16): apps in subdirectories, several apps per repository,
+  one workflow per app, `ci.deploy` and `ci.variables`. It refuses to overwrite a workflow it
+  did not write, and removes one no app writes any more.
+- **The managed tests** run on Vitest: `tests/toolchain.test.ts` replaces
+  `tests/bun-version.test.ts`.
+- **The app standard and the plan** are in this repository: `docs/app-standard.md` and
+  `docs/plan.md` (D17).
+
+### Permission changes
+
+None yet. `.claude/settings.json` still allows `bun *` and denies `bun publish`, so `pnpm`, `vp`
+and `node` commands prompt. Changing the list is the owner's decision; the stack summary on the
+v0.2 pull requests proposes one.
+
+### Upgrade
+
+For bikestack and homeflow, as part of each app's move to Workers, in its own repository:
+
+- The toolchain: `pnpm-workspace.yaml` with the `vite-plus` catalog and overrides from app-kit's
+  own, `.node-version`, `packageManager` (pnpm), `engines.node`, and `mise.toml` pinning Node and
+  pnpm if the app keeps one. Delete `.bun-version`, `bun.lock` and `bunfig.toml`.
+- Replace `biome.json` with `fmt` and `lint` from `@axelekwall/app-kit/vite-plus` in
+  `vite.config.ts`, keeping what the app added: layer fences become Oxlint rules or overrides.
+  Pin `vite-plus` to app-kit's peer version, and move it in step with app-kit from then on.
+- `tsconfig.json`: set `types` (`@cloudflare/workers-types`, `node`) in the app, since the base no
+  longer does.
+- The workflow: `ci.deploy` defaults to on, so the app needs the `verify:full`, `deploy:check`,
+  `migrate:remote` and `deploy:prebuilt` scripts before it syncs, or `"deploy": false` until
+  then. `ci.image` now defaults to off: an app that publishes its image sets `"image": true`,
+  and its Dockerfile builds the app itself, since the workflow no longer compiles a binary. The
+  repository needs the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+- The checks are `ci / verify`, `ci / image` and `ci / publish` (was `ci / image-smoke`).
+- The command block: `vp run …` lines, matching `package.json`'s scripts.
+- Delete `tests/bun-version.test.ts`: sync no longer writes it and does not remove it, and it
+  imports `bun:test`.
+- `vp run kit:sync`, then `vp run verify:full`.
+
+wowget adopts the kit for its `admin/` app; the README's "Adopting the kit" covers an app in a
+subdirectory.
 
 ## 0.1.2
 

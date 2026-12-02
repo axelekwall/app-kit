@@ -444,3 +444,24 @@ client. So an app is a directory with an `app-kit.json`, and a repository may ho
   The adoption notes say to bump them together.
 - **A path-filtered workflow reports no checks** for a change outside its directory, so a branch
   protection rule cannot require its checks. The apps have no branch protection today.
+
+## D17 — The app standard and the plan live in this repository
+
+**Date:** 2026-12-01 · **Status:** accepted-by-default (moving them is issue #16's decision)
+
+The standard (`docs/app-standard.md`) and the plan (`docs/plan.md`) were the owner's
+infrastructure documents, outside this repository. They now live beside the code that
+implements them, rewritten for the Workers direction and the client stack.
+
+- **Copied, then rewritten.** The text that still holds is kept: the principles, the auth model,
+  the rejected options. What changed with #16 is rewritten: Workers and D1 first and a Node image
+  second, the toolchain, the app contract per target, the client stack from the issue's comment,
+  the CI from D15, and sync from D16.
+- **Nothing about the owner's infrastructure.** This repository is public, so host, cluster and
+  network details are left out, as are links into the private repository. The standalone image
+  is described by its contract, not by where it runs.
+- **The database section only summarises #17**, which decides the contract and the migration
+  standard, and links to it. Auth under a path prefix is #18.
+- **The README stops pointing elsewhere**, and `AGENTS.md` reads the two documents here.
+  `start-prompt.md`, the prompt for the first session of phase 0, is removed: later sessions
+  resume from the plans' progress logs.
