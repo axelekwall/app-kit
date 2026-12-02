@@ -2,7 +2,7 @@
 
 The shared base for the owner's small personal apps: infrastructure code, configuration bases,
 the reusable CI workflow, and the agent workflow that `app-kit sync` writes into each app.
-Apps pin an exact release. The apps are bikestack, homeflow and wowget's admin, sibling checkouts
+Apps pin an exact release's tarball. The apps are bikestack, homeflow and wowget's admin, sibling checkouts
 in `~/dev` (`../bikestack`, `../homeflow`, `../wowget`).
 
 Read these when the task calls for them:
@@ -65,8 +65,9 @@ image jobs off.
 - Exact versions for every dependency. Hono, Drizzle and Zod are peer dependencies.
 - A change that apps must act on is listed under "Upgrade" in `CHANGELOG.md` for its release.
 - A release is a pull request that bumps `version` in `package.json` and adds its section to
-  `CHANGELOG.md`. `.github/workflows/release.yml` tags `v<version>` when it is merged. Agents
-  never create or push tags.
+  `CHANGELOG.md`. When it is merged, `.github/workflows/release.yml` runs the full gate and
+  creates the GitHub release `v<version>` with the packed package attached, which apps install
+  by its URL. Agents never create or push tags or releases.
 
 <!--
   template:agent-workflow begin

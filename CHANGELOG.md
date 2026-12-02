@@ -6,14 +6,16 @@ besides bumping the version and running the install and `kit:sync`.
 
 ## Unreleased
 
-The Workers direction (#16, D12 to D17). The release that carries it is cut once the owner has
-chosen how the built package ships; until then nothing here is tagged.
+The Workers direction (#16, D12 to D18).
 
 - **pnpm, Node 26 and Vite+ replace Bun and Biome** (D12). `vp check` runs Oxfmt, Oxlint and the
   type checks; `vp test` runs Vitest. The commands in the shared blocks are `vp run …`,
   `pnpm install` and `node scripts/pr-reviews.ts`.
 - **The package ships JavaScript built by `vp pack`** (D13), since Node does not strip types
   inside `node_modules`. `bin` and the exports point at `dist/`.
+- **Each release attaches the built package as a tarball** to its GitHub release, and apps
+  depend on that URL instead of a git tag (D18). `release.yml` runs the full gate before it
+  releases.
 - **`@axelekwall/app-kit/vite-plus`** exports the shared `fmt` and `lint` blocks (D14), in place
   of `@axelekwall/app-kit/biome.json`, which is removed. `vite-plus` is an exact peer dependency.
 - **`@axelekwall/app-kit/tsconfig.json`** no longer sets `types` (it named `bun`), and adds
@@ -31,14 +33,17 @@ chosen how the built package ships; until then nothing here is tagged.
 
 ### Permission changes
 
-None yet. `.claude/settings.json` still allows `bun *` and denies `bun publish`, so `pnpm`, `vp`
-and `node` commands prompt. Changing the list is the owner's decision; the stack summary on the
-v0.2 pull requests proposes one.
+- `Bash(pnpm *)`, `Bash(vp *)`, `Bash(vpx *)` and `Bash(node *)`, each with its `mise exec --`
+  form, replace `Bash(bun *)`, `Bash(bunx biome *)` and `Bash(mise exec -- bun *)`.
+- `pnpm publish`, `vp pm publish` and `npm publish` are denied, each with its `mise exec --` form,
+  in place of `bun publish`.
 
 ### Upgrade
 
 For bikestack and homeflow, as part of each app's move to Workers, in its own repository:
 
+- The dependency: replace `github:axelekwall/app-kit#v0.1.2` with the release's tarball URL
+  (README, "Using it in an app").
 - The toolchain: `pnpm-workspace.yaml` with the `vite-plus` catalog and overrides from app-kit's
   own, `.node-version`, `packageManager` (pnpm), `engines.node`, and `mise.toml` pinning Node and
   pnpm if the app keeps one. Delete `.bun-version`, `bun.lock` and `bunfig.toml`.

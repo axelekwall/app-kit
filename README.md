@@ -29,9 +29,14 @@ and `Money` stay in each app.
 ## Using it in an app
 
 The package ships JavaScript built from its TypeScript, so it runs on Node from an app's
-`node_modules`. How a built release is installed (a tarball on each GitHub release, or npm) is
-settled with the release that carries the build; that release's notes give the dependency line.
-`0.1.x` installs as `"@axelekwall/app-kit": "github:axelekwall/app-kit#v0.1.2"`.
+`node_modules`. Each release attaches the built package to its GitHub release (D18):
+
+```jsonc
+// package.json
+"devDependencies": {
+  "@axelekwall/app-kit": "https://github.com/axelekwall/app-kit/releases/download/v<version>/app-kit-<version>.tgz"
+}
+```
 
 ```ts
 // vite.config.ts
@@ -94,8 +99,8 @@ other projects):
 
 In one pull request:
 
-1. Bump the version in every app in the repository: they share the root files, so they move
-   together.
+1. Bump the version in the dependency's URL, in every app in the repository: they share the
+   root files, so they move together.
 2. Run `pnpm install` and `vp run kit:sync`, which moves the workflow's tag too.
 3. Follow the release's upgrade notes in `CHANGELOG.md`.
 4. Run `vp run verify:full`.
@@ -106,7 +111,8 @@ In one pull request:
   them.
 - TypeScript source, built to JavaScript by `vp pack`. Shared code uses Web APIs; Node APIs stay
   in the Node entry points, `/testing` and the `app-kit` command.
-- Versions are SemVer. Tags are created by CI when a version bump is merged, never by hand.
+- Versions are SemVer. Releases, their tags and their tarballs are created by CI when a version
+  bump is merged, never by hand.
 
 ## Licence
 

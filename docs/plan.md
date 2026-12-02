@@ -29,8 +29,8 @@ Each app keeps:
 
 One repository, `axelekwall/app-kit`, and one package, `@axelekwall/app-kit`. It ships
 JavaScript built by `vp pack`, with declarations, because Node does not strip types inside
-`node_modules` (D13). How the build reaches apps (a tarball on each GitHub release, or npm) is
-the owner's open decision.
+`node_modules` (D13). Each release attaches the built package to its GitHub release as a
+tarball, which apps install by URL (D18); npm stays possible later without changing imports.
 
 | Export | Contents | Runs on | Status |
 |---|---|---|---|
@@ -85,8 +85,9 @@ drift. Details are in D3, D4 and D16.
 - Apps pin exact versions, as they pin every other dependency.
 - The reusable workflow is referenced at the same tag as the package (D11).
 - Releasing: a pull request bumps the version and adds its `CHANGELOG.md` section, with an
-  "Upgrade" list of what an app must do. The owner merges it, and a workflow on `main` tags
-  `v<version>` (D6). Agents never push tags.
+  "Upgrade" list of what an app must do. The owner merges it, and a workflow on `main` runs the
+  gate and creates the GitHub release `v<version>` with the tarball (D6, D18). Agents never
+  create tags or releases.
 - Upgrading an app: one pull request bumps the version, runs `pnpm install` and
   `vp run kit:sync`, follows the upgrade notes, and runs `vp run verify:full`.
 - Working on app-kit and an app at once: `pnpm link` inside a worktree, after `vp run build`.
@@ -137,6 +138,8 @@ app is planned. `app-kit new` would copy it.
 - **A Claude Code plugin for the workflow:** other agents do not read plugins, and the working
   agreement binds every agent, so the text has to be in `AGENTS.md`.
 - **A private registry (GitHub Packages):** it needs a token even to install.
+- **npm with provenance:** an account and trusted publishing to set up, for nothing a release
+  tarball does not give one owner today. It stays open, since the package name is the same.
 
 ## Log
 
