@@ -153,7 +153,8 @@ applyMigrations(file, [
 ])
 const db: AppDatabase = nodeDatabase(file)
 try {
-  await db.batch([db.run(sql\`INSERT INTO t VALUES ('a')\`), db.run(sql\`INSERT INTO t VALUES ('a')\`)])
+  const insert = sql\`INSERT INTO t VALUES ('a')\`
+  await db.batch([db.run(insert), db.run(insert)])
 } catch (error) {
   console.log(JSON.stringify(constraintViolationOf(error)?.kind))
 }
