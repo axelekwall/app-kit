@@ -134,6 +134,21 @@ describe("the schema comparison", () => {
       "CREATE VIRTUAL TABLE t USING fts5(a, tokenize='unicode61')",
     ],
     [
+      "a primary key's collation",
+      "CREATE TABLE t (name text, PRIMARY KEY (name COLLATE NOCASE))",
+      "CREATE TABLE t (name text, PRIMARY KEY (name))",
+    ],
+    [
+      "a primary key's order",
+      "CREATE TABLE t (id text, PRIMARY KEY (id DESC))",
+      "CREATE TABLE t (id text, PRIMARY KEY (id))",
+    ],
+    [
+      "DEFERRABLE moved between two foreign keys on the same column",
+      "CREATE TABLE p (id text PRIMARY KEY); CREATE TABLE q (id text PRIMARY KEY); CREATE TABLE t (a text REFERENCES p (id) DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY (a) REFERENCES q (id))",
+      "CREATE TABLE p (id text PRIMARY KEY); CREATE TABLE q (id text PRIMARY KEY); CREATE TABLE t (a text REFERENCES p (id), FOREIGN KEY (a) REFERENCES q (id) DEFERRABLE INITIALLY DEFERRED)",
+    ],
+    [
       "AUTOINCREMENT",
       "CREATE TABLE t (id integer PRIMARY KEY AUTOINCREMENT)",
       "CREATE TABLE t (id integer PRIMARY KEY)",
