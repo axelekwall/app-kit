@@ -68,7 +68,7 @@
     "check:fix": "vp check --fix",
     "test": "vp test run --project unit --project workerd",
     "build": "vp pack",
-    "verify": "vp run check && vp run test",
+    "verify": "vp run check && vp run test && node src/cli/main.ts check-migrations --dir tests/fixtures/migrations",
     "verify:full": "vp run verify && vp run build && vp test run --project consumer",
     "kit:sync": "node src/cli/main.ts sync"
   },

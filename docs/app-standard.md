@@ -86,9 +86,11 @@ Until it lands, these points from it are settled:
   (`db.batch()` on D1; the same statements in one transaction on `node:sqlite`). Concurrent
   changes are guarded by constraints and conditional statements, not by reading and branching
   inside an open transaction.
-- **One migration history for both targets.** Plain SQL files in `migrations/`, forward-only. On
-  Workers, CI applies them with `cf d1 migrations apply` before the deploy
-  ([Build and CI](#build-and-ci)); the standalone target applies them at startup, after a copy of
+- **One migration history for both targets.** Plain SQL files in
+  `migrations/<timestamp>_<name>/migration.sql`, forward-only, held to the migration standard by
+  `app-kit check-migrations` in `verify` (on a pull request, against its base). On Workers, CI
+  applies them with `cf d1 migrations apply` and checks the references they left before the
+  deploy ([Build and CI](#build-and-ci)); the standalone target applies them at startup, after a copy of
   the file. Because CI migrates before it deploys (#16), the Worker still running meets the new
   schema until the deploy finishes.
 - **A baseline per app.** Before an app's first D1 deploy, its existing migrations are squashed
@@ -282,7 +284,8 @@ app's scripts:
 |---|---|---|
 | `verify:full` | `vp check`, the tests and the build | Every run |
 | `deploy:check` | `cf deploy --prebuilt --dry-run` on that build | Every run |
-| `migrate:remote` | The D1 migrations ([Database](#database)) | Pushes to `main` |
+| `migrate:remote` | `cf d1 migrations apply <database> --dir migrations --pattern 'migrations/*/migration.sql'` ([Database](#database)) | Pushes to `main` |
+| `migrate:check` | `app-kit check-foreign-keys <database>`, the same database: fails on a broken reference the migrations left | Pushes to `main`, after the migrations |
 | `deploy:prebuilt` | `cf deploy --prebuilt` of the checked build | Pushes to `main`, after the migrations |
 
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (migrations and deploys), and `CLOUDFLARE_ACCOUNT_ID` when

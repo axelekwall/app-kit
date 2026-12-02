@@ -32,8 +32,16 @@ export interface CheckMigrationsOptions {
 export const CHECK_MIGRATIONS_USAGE =
   "app-kit check-migrations [--dir <folder>] [--base <ref>] [--squash] [--rows <file>]"
 
-/** The options, or a message naming what is wrong with the arguments. */
-export function parseCheckMigrations(args: readonly string[]): CheckMigrationsOptions | string {
+/**
+ * The options, or a message naming what is wrong with the arguments. Without
+ * `--base`, `APP_KIT_MIGRATIONS_BASE` gives it, and `APP_KIT_MIGRATIONS_SQUASH=1`
+ * adds `--squash`: `worker.yml` sets them on a pull request, so the app's own
+ * `verify` holds the history there and nowhere else.
+ */
+export function parseCheckMigrations(
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = {},
+): CheckMigrationsOptions | string {
   let dir = "migrations"
   let base: string | undefined
   let squash = false
@@ -55,6 +63,10 @@ export function parseCheckMigrations(args: readonly string[]): CheckMigrationsOp
       if (error instanceof UsageError) return error.message
       throw error
     }
+  }
+  if (base === undefined && env.APP_KIT_MIGRATIONS_BASE) {
+    base = env.APP_KIT_MIGRATIONS_BASE
+    squash ||= env.APP_KIT_MIGRATIONS_SQUASH === "1"
   }
   if (squash && base === undefined) return "--squash needs --base"
   return {

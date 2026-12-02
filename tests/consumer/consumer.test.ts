@@ -34,7 +34,9 @@ let app: string
 /** `command` with the Node running this test first on the PATH, as the pinned one would be. */
 function run(command: string, args: readonly string[], cwd: string) {
   const PATH = `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`
-  const child = spawnSync(command, args, { cwd, encoding: "utf8", env: { ...process.env, PATH } })
+  // worker.yml's pull-request base is for app-kit's own check, not the fixture app's.
+  const { APP_KIT_MIGRATIONS_BASE: _, APP_KIT_MIGRATIONS_SQUASH: __, ...env } = process.env
+  const child = spawnSync(command, args, { cwd, encoding: "utf8", env: { ...env, PATH } })
   return { code: child.status, output: `${child.stdout}${child.stderr}` }
 }
 
