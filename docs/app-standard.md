@@ -65,6 +65,10 @@ Every app follows the same HTTP and auth behaviour on both targets.
 - **Host check:** requests whose `Host` does not match `PUBLIC_URL` (or loopback, locally) get
   403. This closes DNS rebinding, and on Workers it keeps a `workers.dev` or preview URL from
   serving the app: apps turn both off and serve only their custom domain.
+- **Domain:** each app is a Workers Custom Domain named after the app, one subdomain per app on
+  the owner's zone: `<app>.aews.dev` for the maintainer's apps, such as `bikestack.aews.dev`. A
+  second Worker that belongs to an app goes one level below it (`admin.wowget.aews.dev`).
+  `PUBLIC_URL` is that origin. Another owner uses their own zone.
 - **Health:** `GET /healthz` answers 200 once the database is reachable and, on the standalone
   target, migrated.
 - **Logs:** one line per request, plus startup facts on the standalone target. On Workers they
