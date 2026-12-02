@@ -9,6 +9,13 @@ import {
   firstSchemaDifference,
 } from "./schema.ts"
 
+/** The baseline migration itself fails on an empty database. */
+export class BaselineError extends Error {
+  constructor(name: string, cause: unknown) {
+    super(`The baseline ${name} fails on an empty database`, { cause })
+  }
+}
+
 export type Adoption =
   /** The baseline is recorded as applied and Drizzle's journal is gone. */
   | { readonly kind: "adopted"; readonly baseline: string }
@@ -36,7 +43,11 @@ export function needsAdoption(file: DatabaseSync): boolean {
 export function baselineDifference(file: DatabaseSync, baseline: Migration): string | null {
   const scratch = new DatabaseSync(":memory:")
   try {
-    scratch.exec(baseline.sql)
+    try {
+      scratch.exec(baseline.sql)
+    } catch (error) {
+      throw new BaselineError(baseline.name, error)
+    }
     return firstSchemaDifference(describeSchema(file), describeSchema(scratch))
   } finally {
     scratch.close()

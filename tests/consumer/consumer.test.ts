@@ -166,6 +166,7 @@ try {
 const temporary = temporaryDatabase([INIT])
 const opened = openDatabase(temporary.path, { create: false, migrations: [INIT] })
 console.log(JSON.stringify(opened.ok && opened.value.applied))
+if (opened.ok) opened.value.db.close()
 temporary.dispose()
 `,
   )
