@@ -30,6 +30,11 @@
       "types": "./dist/sync.d.mts",
       "default": "./dist/sync.mjs"
     },
+    "./sqlite": {
+      "app-kit-source": "./src/sqlite/index.ts",
+      "types": "./dist/sqlite.d.mts",
+      "default": "./dist/sqlite.mjs"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -44,12 +49,19 @@
   },
   "devDependencies": {
     "@types/node": "26.6.11",
+    "drizzle-orm": "1.0.0-rc.6",
     "vite-plus": "catalog:",
     "vitest": "catalog:",
     "yaml": "2.9.1"
   },
   "peerDependencies": {
+    "drizzle-orm": "1.0.0-rc.6",
     "vite-plus": "1.8.0"
+  },
+  "peerDependenciesMeta": {
+    "drizzle-orm": {
+      "optional": true
+    }
   },
   "engines": {
     "node": ">=26"

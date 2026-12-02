@@ -554,3 +554,25 @@ The design is `docs/plans/db-contract.md`, for issue #17.
 standalone file and D1 through the D1 HTTP API's export and import, as a data-only SQL dump.
 It reads the API token from the environment. Wrangler is not used, so apps keep one Cloudflare
 CLI.
+
+## D22 — `/sqlite`'s core: an optional Drizzle peer, the innermost error decides
+
+**Date:** 2026-12-02 · **Status:** accepted-by-default
+
+Implementation choices in the first pull request of #17's stack, inside D19:
+
+- **`drizzle-orm` is an optional peer dependency, at the exact version** app-kit is tested with
+  (`1.0.0-rc.6`), and a dev dependency here. An app that does not import `/sqlite` installs
+  nothing for it. The plan lists Drizzle among the peers already; optional is new.
+- **`constraintViolationOf` reads only the innermost error of the cause chain.** The design said
+  "wherever it sits in the cause chain". Drizzle's wrapper quotes the query in its message, and
+  its parameters too when the driver's `paramsInErrors` option is set, so reading every level
+  would let a literal or parameter that contains D1's error text pass for a violation. The innermost error is the driver's on every path the spikes saw: Drizzle wraps
+  the driver's error, D1's binding puts its bare text as the cause, and batches throw the
+  driver's error unwrapped.
+- **`target` is empty for a foreign key**, where SQLite names nothing.
+- **`chunkRows` counts bound parameters per row**, not columns: Drizzle binds one for every
+  column with a value, a `.default()` or a `$defaultFn`, so a count of the row object's keys
+  can go over D1's limit. It takes a reserve for the statement's other parameters.
+- **`changedRows` throws** on a value that is not a `run()` result, rather than returning 0,
+  which would read as "stale".
