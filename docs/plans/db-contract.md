@@ -544,8 +544,8 @@ squash, the baseline would count as pending, and its `CREATE TABLE`s would fail 
 schema. The adoption path:
 
 - **Standalone (`adoptBaseline`).** When a file has no `d1_migrations` and has tables,
-  `openDatabase` builds the baseline in a `:memory:` database and compares the two schemas:
-  `sqlite_master` for tables, indexes and triggers, with whitespace and quoting normalised. If
+  `openDatabase` builds the baseline in a `:memory:` database and compares the two schemas as
+  SQLite reports them, ignoring column order and the spelling of the SQL (D25). If
   they match, it creates `d1_migrations` with the baseline's row and drops
   `__drizzle_migrations`, inside one transaction, after the pre-migration copy. If they do not
   match, it refuses with a refusal that names the first difference. This only works once the
@@ -722,3 +722,5 @@ Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #2
   undefined (reading 'config')"; the project's `./node_modules/.bin/vp` passes. The plugin's
   `workerd` and `esbuild` need their build scripts allowed in `pnpm-workspace.yaml`, or a fresh
   install fails. Next: PR 4, `openDatabase`, `adoptBaseline` and `/testing`.
+- 2026-12-02: PR 4, `openDatabase`, `adoptBaseline` and `/testing` (D25). Schemas are compared
+  through SQLite's pragmas rather than their SQL text. Next: PR 5, `app-kit check-migrations`.

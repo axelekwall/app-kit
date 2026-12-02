@@ -24,7 +24,7 @@ export function readMigrations(dir: string): Migration[] {
 }
 
 /** The table exactly as `cf` and `applyD1Migrations` create it. */
-const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS "${MIGRATIONS_TABLE}"(
+export const CREATE_MIGRATIONS_TABLE: string = `CREATE TABLE IF NOT EXISTS "${MIGRATIONS_TABLE}"(
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   name       TEXT UNIQUE,
   applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
@@ -47,15 +47,29 @@ const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS "${MIGRATIONS_TABLE}"(
  * Returns the names applied.
  */
 export function applyMigrations(file: DatabaseSync, migrations: readonly Migration[]): string[] {
+  return applyPending(file, migrations, () => {})
+}
+
+/**
+ * `applyMigrations`, with `check` run first inside each migration's
+ * transaction, where nothing else can write. `openDatabase` refuses a newer
+ * schema there.
+ */
+export function applyPending(
+  file: DatabaseSync,
+  migrations: readonly Migration[],
+  check: () => void,
+): string[] {
   // Outside a transaction: inside one, SQLite ignores the pragma.
   file.exec("PRAGMA foreign_keys = ON")
-  file.exec(CREATE_TABLE)
+  file.exec(CREATE_MIGRATIONS_TABLE)
   const isApplied = file.prepare(`SELECT 1 FROM "${MIGRATIONS_TABLE}" WHERE name = ?`)
   const record = file.prepare(`INSERT INTO "${MIGRATIONS_TABLE}" (name) VALUES (?)`)
   const applied: string[] = []
   for (const migration of migrations.toSorted((a, b) => compareMigrationNames(a.name, b.name))) {
     file.exec("BEGIN IMMEDIATE")
     try {
+      check()
       if (isApplied.get(migration.name)) {
         file.exec("COMMIT")
         continue
