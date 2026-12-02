@@ -134,7 +134,11 @@ beforeAll(async () => {
       'import { fmt, lint } from "@axelekwall/app-kit/vite-plus"',
       'import { defineConfig } from "vite-plus"',
       "",
-      'export default defineConfig({ fmt, lint, test: { include: ["tests/**/*.test.ts"] } })',
+      "export default defineConfig({",
+      "  fmt,",
+      "  lint,",
+      '  test: { include: ["tests/**/*.test.ts"], server: { deps: { inline: ["@axelekwall/app-kit"] } } },',
+      "})",
       "",
     ].join("\n"),
   )
@@ -158,6 +162,28 @@ try {
 } catch (error) {
   console.log(JSON.stringify(constraintViolationOf(error)?.kind))
 }
+`,
+  )
+
+  await write(
+    "tests/contract.test.ts",
+    `import { DatabaseSync } from "node:sqlite"
+
+import { nodeDatabase } from "@axelekwall/app-kit/sqlite/node"
+import { describeDatabaseContract } from "@axelekwall/app-kit/sqlite/testing"
+
+describeDatabaseContract("node:sqlite", async () => {
+  const file = new DatabaseSync(":memory:")
+  file.exec("PRAGMA foreign_keys = ON")
+  return {
+    db: nodeDatabase(file),
+    exec: async (statements) => {
+      for (const statement of statements) file.exec(statement)
+    },
+    limitsBoundParameters: false,
+    dispose: async () => file.close(),
+  }
+})
 `,
   )
 
@@ -192,9 +218,10 @@ describe("the built package in an app", () => {
     expect(after.code).toBe(0)
   })
 
-  test("passes the managed tests sync wrote, the drift test included", () => {
+  test("passes the managed tests sync wrote and the published database suite", () => {
     const tests = run(VP, ["test", "run", "--reporter=verbose"], app)
     expect(tests.output).toContain("is in step with the installed app-kit")
+    expect(tests.output).toMatch(/the database contract on node:sqlite.*changes\(\) = 1 skips/)
     expect(tests.output).not.toContain("ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING")
     expect(tests.code).toBe(0)
   })
@@ -205,21 +232,21 @@ describe("the built package in an app", () => {
     expect(sqlite.code).toBe(0)
   })
 
-  test("keeps /sqlite free of Node and Workers modules, chunks included", async () => {
+  test("keeps the Workers-side exports free of Node and Workers modules, chunks included", async () => {
     const dist = join(app, "node_modules/@axelekwall/app-kit/dist")
     const seen = new Set<string>()
     const runtime: string[] = []
-    const pending = ["sqlite.mjs"]
+    const pending = ["sqlite.mjs", "sqlite/d1.mjs", "sqlite/testing.mjs"]
     for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
       if (seen.has(file)) continue
       seen.add(file)
       const source = await readFile(join(dist, file), "utf8")
       for (const [, specifier = ""] of source.matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)) {
-        if (specifier.startsWith("./")) pending.push(join(dirname(file), specifier))
+        if (specifier.startsWith(".")) pending.push(join(dirname(file), specifier))
         else if (/^(node:|cloudflare:)/.test(specifier)) runtime.push(`${file}: ${specifier}`)
       }
     }
-    expect(seen.size).toBeGreaterThan(0)
+    expect(seen.size).toBeGreaterThan(3)
     expect(runtime).toEqual([])
   })
 

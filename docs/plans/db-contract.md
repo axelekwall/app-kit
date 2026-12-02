@@ -249,13 +249,13 @@ A Worker bundle must not import `node:sqlite` or `node:fs`, and Node code must n
 | `/sqlite` | Web APIs, `drizzle-orm` | `AppDatabase`, `ConstraintViolation` and `constraintViolationOf`, the revision guard, `changedRows`, chunking, migration names and their order, the migration rules as functions |
 | `/sqlite/d1` | `drizzle-orm/d1` | `d1Database` |
 | `/sqlite/node` | `node:sqlite`, `node:fs`, `drizzle-orm/sqlite-proxy` | `nodeDatabase`, `openDatabase`, `readMigrations`, `applyMigrations`, `adoptBaseline`, the pre-migration copy |
-| `/sqlite/testing` | `vitest`, `drizzle-orm` | `describeDatabaseContract`, the behaviour suite |
+| `/sqlite/testing` | `vite-plus/test`, `drizzle-orm` | `describeDatabaseContract`, the behaviour suite (D24) |
 | `/testing` | `node:sqlite`, `node:fs` | `temporaryDatabase`, where the plan already puts it |
 | `/sqlite/vitest` | `@cloudflare/vitest-plugin` (config side) | `d1TestMigrations` for `vite.config.ts` |
 | `bin: app-kit` | Node | `app-kit check-migrations` |
 
-`@cloudflare/vitest-plugin` and `vitest` become optional peer dependencies, like Hono, Drizzle
-and Zod.
+`@cloudflare/vitest-plugin` becomes an optional peer dependency, like Hono, Drizzle and Zod, with
+`/sqlite/vitest`. The suite needs no `vitest` peer: it imports `vite-plus/test` (D24).
 
 This departs from the issue and the plan in four places, which the owner accepted (D19):
 
@@ -455,9 +455,9 @@ the rows. app-kit offers `migrationsBefore(migrations, name)` to split the list.
 
 app-kit runs the suite twice in `verify`:
 
-- **workerd:** a test-only `cloudflare.config.ts` with one D1 binding and no Worker code, a
-  Vitest project in the Cloudflare pool, and a `DatabaseUnderTest` built on `d1Database(env.DB)`
-  that drops the suite's tables between tests.
+- **workerd:** a Vitest project in the Cloudflare pool whose Miniflare options declare one
+  local D1 binding, with no Worker code and no `cloudflare.config.ts` (D24), and a
+  `DatabaseUnderTest` built on `d1Database(env.DB)` that drops the suite's tables between tests.
 - **Node:** a Vitest project in the default pool, with `nodeDatabase` over a `:memory:` file.
 
 The applier, `openDatabase`, `adoptBaseline` and the migration check have Node tests over
@@ -681,6 +681,13 @@ The implementation, stacked on this design's pull request (#22). One logical cha
 - **Not verified against real D1:** the remote check's database was deleted, and the approval
   covered that one database. PR 7's post-apply check and PR 8's script are tested locally only,
   and their first real run is an app's first D1 deploy.
+- **The global `vp` on the owner's machine** (installed by mise as `npm:vite-plus@latest`) runs
+  its own Vitest 5.1.1 for `vp test`, while the project's is the catalog's 5.1.2. The Cloudflare
+  pool then fails every test file with "Cannot read properties of undefined (reading
+  'config')", in app-kit's `workerd` project and in wowget's service alike. The project's own
+  `./node_modules/.bin/vp run verify:full` passes, and wowget's CI on the same setup is green.
+  Aligning the global install
+  is machine configuration, outside the repositories.
 
 ## Spikes
 
@@ -707,5 +714,11 @@ Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #2
   the message starts with `D1_ERROR: `. Next: implementation.
 - 2026-12-02: implementation started, as the stack above. PR 1 (#30), `/sqlite`'s core (D22).
   Next: PR 2, `/sqlite/node`.
-- 2026-12-02: PR 2, `/sqlite/node` (D23). Next: PR 3, `/sqlite/d1` and the behaviour suite on
-  workerd and Node.
+- 2026-12-02: PR 2 (#31), `/sqlite/node` (D23). Next: PR 3, `/sqlite/d1` and the behaviour
+  suite on workerd and Node.
+- 2026-12-02: PR 3, `/sqlite/d1`, `/sqlite/testing`, and the `workerd` Vitest project (D24). The
+  suite passes on both targets. Locally, a global `vp` whose own Vitest differs from the
+  project's fails every Cloudflare-pool test (wowget's too) with "Cannot read properties of
+  undefined (reading 'config')"; the project's `./node_modules/.bin/vp` passes. The plugin's
+  `workerd` and `esbuild` need their build scripts allowed in `pnpm-workspace.yaml`, or a fresh
+  install fails. Next: PR 4, `openDatabase`, `adoptBaseline` and `/testing`.

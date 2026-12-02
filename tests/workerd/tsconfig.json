@@ -1,0 +1,10 @@
+{
+  "extends": "../../config/tsconfig.base.json",
+  "compilerOptions": {
+    // Workers' globals in place of the DOM's, as a Worker sees them.
+    "lib": ["ES2024"],
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
+    "customConditions": ["app-kit-source"]
+  },
+  "include": ["."]
+}
