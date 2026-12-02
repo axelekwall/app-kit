@@ -18,10 +18,12 @@ on:
 permissions:
   contents: read
 
-# Two bumps in a row release in order rather than racing for the tag.
+# Bumps release one at a time, in order. The default queue keeps only one
+# pending run and cancels the one before it, which would leave a version in the
+# middle of quick bumps without its release; `max` keeps them all.
 concurrency:
   group: release
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   build:

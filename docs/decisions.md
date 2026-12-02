@@ -489,7 +489,8 @@ The owner chose a tarball attached to each tagged GitHub release over publishing
   `contents: write`, only downloads the artifact and calls `gh release create`. A compromised
   dependency therefore cannot push a tag or replace an asset. The workflow decides from whether
   the release exists, not the tag, so a tag without a release still gets one, and runs one at a
-  time.
+  time with every pending run queued (`queue: max`), since each run releases the version at its
+  own commit.
 - **The package name stays `@axelekwall/app-kit`**, and `private` stays set so nothing publishes
   it by accident. A later move to npm changes only each app's dependency spec, not its imports.
 - **The cost:** Dependabot and Renovate do not bump a URL dependency, which the apps already
