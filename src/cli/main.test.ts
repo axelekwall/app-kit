@@ -51,6 +51,8 @@ describe("the app-kit command", () => {
   test("an unknown command prints the usage and exits 2", async () => {
     const result = appKit("update")
     expect(result.code).toBe(2)
-    expect(result.stderr).toBe("Usage: app-kit <sync|check>\n")
+    expect(result.stderr).toBe(
+      "Usage: app-kit <sync|check>\n       app-kit check-migrations [--dir <folder>] [--base <ref>] [--squash] [--rows <file>]\n",
+    )
   })
 })
