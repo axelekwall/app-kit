@@ -47,65 +47,72 @@ export class D1Api {
     return results as Record<string, unknown>[]
   }
 
-  /** Imports `sql` and waits until D1 reports it applied. */
+  /** Imports `sql` and waits until D1 reports it applied, as Wrangler's `d1 execute --file` does. */
   async importSql(sql: string): Promise<void> {
     const etag = createHash("md5").update(sql).digest("hex")
     const init = await this.#post("import", { action: "init", etag })
-    const uploadUrl = field(init, "upload_url")
-    const filename = field(init, "filename")
-    const upload = await fetch(uploadUrl, { method: "PUT", body: sql })
-    if (!upload.ok) throw new D1ApiError(`the upload answered ${upload.status}`)
-    const uploaded = upload.headers.get("etag")?.replaceAll('"', "")
-    if (uploaded !== etag) {
-      throw new D1ApiError(`the upload's ETag ${String(uploaded)} is not the dump's ${etag}`)
+    // D1 already holds an upload with this hash: init answers as a poll, and processing has begun.
+    let state = init as PollState
+    if (typeof (init as { upload_url?: unknown } | null)?.upload_url === "string") {
+      const upload = await fetch(field(init, "upload_url"), { method: "PUT", body: sql })
+      if (!upload.ok) throw new D1ApiError(`the upload answered ${upload.status}`)
+      const uploaded = upload.headers.get("etag")?.replaceAll('"', "")
+      if (uploaded !== etag) {
+        throw new D1ApiError(`the upload's ETag ${String(uploaded)} is not the dump's ${etag}`)
+      }
+      const filename = field(init, "filename")
+      state = (await this.#post("import", { action: "ingest", etag, filename })) as PollState
     }
-    const ingest = await this.#post("import", { action: "ingest", etag, filename })
-    let bookmark = field(ingest, "at_bookmark")
-    for (let poll = 0; poll < (this.#options.maxPolls ?? 600); poll++) {
-      const status = await this.#post("import", { action: "poll", current_bookmark: bookmark })
-      const state = status as {
-        success?: unknown
-        status?: unknown
-        error?: unknown
-        at_bookmark?: unknown
-      }
-      if (state.success === true && (state.status === undefined || state.status === "complete")) {
-        return
-      }
-      // D1 answers this once an import has finished; the caller compares row counts after.
-      if (state.error === "Not currently importing anything.") return
-      if (state.status === "error" || (typeof state.error === "string" && state.error !== "")) {
-        throw new D1ApiError(`the import failed: ${JSON.stringify(status)}`)
-      }
-      if (typeof state.at_bookmark === "string") bookmark = state.at_bookmark
-      await sleep(this.#options.pollInterval ?? 1000)
-    }
-    throw new D1ApiError("the import did not finish in time; check the database before retrying")
+    await this.#poll("import", state, (bookmark) => ({
+      action: "poll",
+      current_bookmark: bookmark,
+    }))
   }
 
-  /** The database's rows as D1's data-only SQL export. */
-  async exportData(): Promise<string> {
-    const body = { output_format: "polling", dump_options: { no_schema: true } }
-    let status = await this.#post("export", body)
+  /**
+   * The rows of `tables` as D1's data-only SQL export. D1 refuses to export a
+   * database that has virtual tables, even when they are not among `tables`.
+   */
+  async exportData(tables: readonly string[]): Promise<string> {
+    if (tables.length === 0) throw new D1ApiError("an export names no tables")
+    const body = { output_format: "polling", dump_options: { no_schema: true, tables } }
+    const first = (await this.#post("export", body)) as PollState
+    const done = await this.#poll("export", first, (bookmark) => ({
+      ...body,
+      current_bookmark: bookmark,
+    }))
+    const signedUrl = (done.result as { signed_url?: unknown } | undefined)?.signed_url
+    if (typeof signedUrl !== "string") {
+      throw new D1ApiError(`the export finished with no signed_url: ${JSON.stringify(done)}`)
+    }
+    const dump = await fetch(signedUrl)
+    if (!dump.ok) throw new D1ApiError(`the export's download answered ${dump.status}`)
+    return await dump.text()
+  }
+
+  /**
+   * Polls until `status` is `complete`, as Wrangler does: `success: false` or
+   * `status: "error"` fails, anything else polls again from its bookmark.
+   */
+  async #poll(
+    path: string,
+    first: PollState,
+    next: (bookmark: string) => unknown,
+  ): Promise<PollState> {
+    let state = first
     for (let poll = 0; poll < (this.#options.maxPolls ?? 600); poll++) {
-      const state = status as {
-        status?: unknown
-        signed_url?: unknown
-        at_bookmark?: unknown
-        error?: unknown
+      if (state.success === false || state.status === "error") {
+        const reason = state.error ?? state.errors ?? state
+        throw new D1ApiError(`the ${path} failed: ${JSON.stringify(reason)}`)
       }
-      if (state.status === "complete" && typeof state.signed_url === "string") {
-        const dump = await fetch(state.signed_url)
-        if (!dump.ok) throw new D1ApiError(`the export's download answered ${dump.status}`)
-        return await dump.text()
-      }
-      if (state.status === "error" || typeof state.at_bookmark !== "string") {
-        throw new D1ApiError(`the export failed: ${JSON.stringify(status)}`)
+      if (state.status === "complete") return state
+      if (typeof state.at_bookmark !== "string") {
+        throw new D1ApiError(`the ${path} answered with no bookmark: ${JSON.stringify(state)}`)
       }
       await sleep(this.#options.pollInterval ?? 1000)
-      status = await this.#post("export", { ...body, current_bookmark: state.at_bookmark })
+      state = (await this.#post(path, next(state.at_bookmark))) as PollState
     }
-    throw new D1ApiError("the export did not finish in time")
+    throw new D1ApiError(`the ${path} did not finish in time; check the database before retrying`)
   }
 
   async #post(path: string, body: unknown): Promise<unknown> {
@@ -133,6 +140,17 @@ export class D1Api {
     }
     return parsed.result
   }
+}
+
+/** An import or export's polling answer, inside the API's `result`. */
+interface PollState {
+  readonly success?: unknown
+  readonly status?: unknown
+  readonly at_bookmark?: unknown
+  readonly error?: unknown
+  readonly errors?: unknown
+  /** The export's `{ filename, signed_url }` once complete. */
+  readonly result?: unknown
 }
 
 function field(result: unknown, name: string): string {

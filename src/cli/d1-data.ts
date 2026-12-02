@@ -101,8 +101,19 @@ export async function pullData(file: string, api: D1Api): Promise<Moved> {
         `${file} already has rows (${describe(filled)}); pull into an empty one`,
       )
     }
-    const { inserts, sequences, rows } = parseDump(await api.exportData())
-    const remote = await remoteCounts(api, [...rowCountsOf(target).keys()])
+    // The file has D1's schema, from the same migrations.
+    const virtual = target
+      .prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'virtual'")
+      .all()
+      .map((row) => String(row.name))
+    if (virtual.length > 0) {
+      throw new D1DataRefusal(
+        `D1 cannot export a database with virtual tables (${virtual.join(", ")}); drop them in a migration, pull, then create and fill them again`,
+      )
+    }
+    const tables = [...rowCountsOf(target).keys()]
+    const { inserts, sequences, rows } = parseDump(await api.exportData(tables))
+    const remote = await remoteCounts(api, tables)
     const triggers = insertTriggersOf(target)
     target.exec("BEGIN IMMEDIATE")
     try {
