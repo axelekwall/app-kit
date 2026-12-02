@@ -289,8 +289,13 @@ app's scripts:
   the token reaches more than one account, as repository secrets. Values the app's `cloudflare.config.ts` reads, such as a database id or a
   domain, come from repository variables through `app-kit.json`'s `ci.variables`.
 - **The standalone image** is opt-in (`ci.image`): the app's Dockerfile, built for amd64 and
-  smoke-tested on every run (health, the Host check, sign-in, a clean SIGTERM exit), then built
-  for arm64 and pushed to `ghcr.io/<owner>/<app>` on `main`, tagged `main-<shortsha>-<unix-ts>`.
+  smoke-tested on every run, then built for arm64 and pushed to `ghcr.io/<owner>/<app>` on
+  `main`, tagged `main-<shortsha>-<unix-ts>`. The smoke test always checks health, the Host
+  check and a zero exit code after SIGTERM. Two parts need settings in `app-kit.json`, and are
+  skipped without them:
+  - sign-in: `ci.smokeApiPath`, an API path that answers 401 without a session and 200 with one;
+  - the shutdown log: `ci.smokeStopLog`, a line the app logs when it shuts down cleanly.
+  An app that enables the image sets both.
 - **Not Workers Builds:** its configuration lives in the dashboard, it runs one build and one
   deploy command, and agents read GitHub's logs with `gh run view --log`.
 - **Previews** can come later as a `cf previews deploy` step, once preview isolation for D1 is
