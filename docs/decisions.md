@@ -576,3 +576,26 @@ Implementation choices in the first pull request of #17's stack, inside D19:
   can go over D1's limit. It takes a reserve for the statement's other parameters.
 - **`changedRows` throws** on a value that is not a `run()` result, rather than returning 0,
   which would read as "stale".
+
+## D23 — The Node adapter's details
+
+**Date:** 2026-12-02 · **Status:** accepted-by-default
+
+Inside D19 and D20, for `/sqlite/node`:
+
+- **`run()` returns `{ changes, lastInsertRowid }`** as numbers, not D1's `{ success, meta }`.
+  Shared code reads the count through `changedRows`, which accepts both; mimicking D1's whole
+  `meta` would invent values Node does not have.
+- **Integers are read as bigints and returned as numbers.** Reading bigints keeps `node:sqlite`
+  from throwing on an integer above 2^53; converting every bigint in a row, not only typed
+  columns, makes a raw `sql` field a number as on D1, where the codecs alone would leave it a
+  bigint that `JSON.stringify` refuses.
+- **`nodeDatabase` takes an open `DatabaseSync`** and adds `close()`. Opening, pragmas and
+  migration stay with `openDatabase` (a later pull request), so tests can hand it a
+  `:memory:` file.
+- **`applyMigrations` takes the migrations, not a folder.** The standalone build bundles them
+  (D20); `readMigrations` reads a folder for tests and tools.
+- **A migration that leaves new broken references is rolled back** with its `d1_migrations` row,
+  naming each foreign key whose violation count grew. Counts per key, not rows, since a rebuild
+  renumbers rowids. Statements are prepared per call, without a cache,
+  since dynamic `IN` lists and chunked inserts would grow one without bound.
