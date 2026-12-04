@@ -1,5 +1,9 @@
 # pnpm reads its settings here. Dependencies are pinned to exact versions.
 savePrefix: ""
+# The Cloudflare Vitest plugin's workerd and esbuild install their binaries; as in wowget.
+allowBuilds:
+  esbuild: true
+  workerd: true
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
   vitest: 5.1.2
