@@ -6,7 +6,7 @@ besides bumping the version and running the install and `kit:sync`.
 
 ## Unreleased
 
-The database contract (#17, D19 to D25). Its plan is `docs/plans/db-contract.md`.
+The database contract (#17, D19 to D26). Its plan is `docs/plans/db-contract.md`.
 
 - **`@axelekwall/app-kit/sqlite`**: `AppDatabase`, the async Drizzle database with `batch` and
   without `transaction`; `ConstraintViolation` and `constraintViolationOf`, which recognise the
@@ -21,6 +21,14 @@ The database contract (#17, D19 to D25). Its plan is `docs/plans/db-contract.md`
   the standalone build's open lifecycle: refusals that leave the file unchanged, a
   `VACUUM INTO` copy before migrating, a WAL or rollback journal, and `adoptBaseline`, which
   moves a file built by the migrations before a squash onto the squashed baseline (D25).
+- **`app-kit check-migrations [--dir] [--base] [--squash] [--rows]`**: the migration standard's
+  check. It refuses a layout `cf` would not apply, two migrations with one timestamp,
+  `PRAGMA foreign_keys`, transaction statements, and statements over 100 KB. It replays the
+  migrations with a row in every table and refuses one that deletes rows or clears references
+  through a foreign key action in a table it does not name, breaks a reference or fails. With `--base`, it refuses a changed, removed or out-of-order
+  migration; `--squash` allows the squash itself. The rules are functions in `/sqlite`
+  (`checkLayout`, `checkStatements`, `checkHistory`, `splitStatements`) and `/sqlite/node`
+  (`replayMigrations`) (D26).
 - **`@axelekwall/app-kit/testing`**: `temporaryDatabase`, a migrated file in a temporary
   directory with a second connection on request.
 - **`@axelekwall/app-kit/sqlite/d1`**: `d1Database`, Drizzle's D1 driver typed as the contract.
@@ -31,6 +39,7 @@ The database contract (#17, D19 to D25). Its plan is `docs/plans/db-contract.md`
 
 ### Upgrade
 
+- An app on the migration standard runs `app-kit check-migrations` in `verify` (D26).
 - An app that runs `describeDatabaseContract` adds `server: { deps: { inline:
   ["@axelekwall/app-kit"] } }` to the `test` block of `vite.config.ts`, so the suite and its
   tests share one Vitest (D24).

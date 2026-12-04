@@ -210,6 +210,25 @@ describe("the built package in an app", () => {
     expect((await stat(join(installed, ".githooks/pre-push"))).mode & 0o111).not.toBe(0)
   })
 
+  test("runs app-kit check-migrations on Node", async () => {
+    await mkdir(join(app, "migrations/20261201000000_init"), { recursive: true })
+    await write(
+      "migrations/20261201000000_init/migration.sql",
+      "CREATE TABLE t (id text PRIMARY KEY);\n",
+    )
+    try {
+      const passed = appKit("check-migrations")
+      expect(passed.output).toBe("1 migration(s) in migrations pass the check.\n")
+      expect(passed.code).toBe(0)
+      await write("migrations/20261201000000_init/migration.sql", "PRAGMA foreign_keys=OFF;\n")
+      const failed = appKit("check-migrations")
+      expect(failed.output).toContain("sets PRAGMA foreign_keys")
+      expect(failed.code).toBe(1)
+    } finally {
+      await rm(join(app, "migrations"), { recursive: true })
+    }
+  })
+
   test("runs the app-kit command on Node: check, sync, then check again", () => {
     const before = appKit("check")
     expect(before.output).toContain("scripts/pr-reviews.ts: missing")
