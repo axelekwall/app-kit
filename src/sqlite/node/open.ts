@@ -26,7 +26,8 @@
  * breaks every table rebuild Drizzle Kit writes.
  */
 
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs"
+import { randomUUID } from "node:crypto"
+import { existsSync, linkSync, mkdirSync, readdirSync, rmSync } from "node:fs"
 import { basename, dirname, extname, join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
@@ -307,14 +308,21 @@ function copyBeside(path: string, migration: string, now: () => number): string 
   )
   if (earlier !== undefined) return earlier
   const target = join(dirname(path), `${stem}.before-${folder}-${now()}${extension}`)
+  // Written under a name of its own and linked into place once complete: a failed
+  // VACUUM INTO can leave a partial file behind, which must not pass for the copy.
+  const partial = `${target}.partial-${process.pid}-${randomUUID()}.tmp`
   const file = openForReading(path)
   try {
-    file.prepare("VACUUM INTO ?").run(target)
-  } catch (problem) {
-    // Another process opening at the same moment took it.
-    if (!existsSync(target)) throw problem
+    file.prepare("VACUUM INTO ?").run(partial)
+    try {
+      linkSync(partial, target)
+    } catch (problem) {
+      // Another process opening at the same moment linked its complete copy first.
+      if ((problem as NodeJS.ErrnoException).code !== "EEXIST") throw problem
+    }
   } finally {
     file.close()
+    rmSync(partial, { force: true })
   }
   return target
 }

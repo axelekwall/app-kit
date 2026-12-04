@@ -144,6 +144,11 @@ describe("the schema comparison", () => {
       "CREATE TABLE t (id text, PRIMARY KEY (id))",
     ],
     [
+      "a descending unique constraint's collation",
+      "CREATE TABLE t (a text, UNIQUE (a COLLATE NOCASE DESC))",
+      "CREATE TABLE t (a text, UNIQUE (a DESC))",
+    ],
+    [
       "DEFERRABLE moved between two foreign keys on the same column",
       "CREATE TABLE p (id text PRIMARY KEY); CREATE TABLE q (id text PRIMARY KEY); CREATE TABLE t (a text REFERENCES p (id) DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY (a) REFERENCES q (id))",
       "CREATE TABLE p (id text PRIMARY KEY); CREATE TABLE q (id text PRIMARY KEY); CREATE TABLE t (a text REFERENCES p (id), FOREIGN KEY (a) REFERENCES q (id) DEFERRABLE INITIALLY DEFERRED)",
