@@ -21,7 +21,7 @@ export class SuppliedRowsError extends Error {}
  * an empty in-memory database with foreign keys on, each in one transaction
  * as D1 runs it. Before each migration every empty table gets a row, so a
  * migration that loses rows or references through a foreign key action (a
- * cascade, SET NULL), leaves a broken reference, or fails on the rows D1's
+ * cascade, SET NULL, SET DEFAULT), leaves a broken reference, or fails on the rows D1's
  * database will hold is found here. Rows a migration deletes itself, and
  * references it updates itself, in a table it names, are its own business. A table that cannot be
  * given a row is reported as untestable rather than skipped. The replay stops
@@ -97,22 +97,30 @@ function replay(
     }
   }
   const found: MigrationProblem[] = []
-  const after = rowCounts(file)
+  // A table the migration renames is followed to its new name.
+  const renamed = renamesIn(statements, [...before.keys()])
+  const after = new Map([...rowCounts(file)].map(([table, count]) => [table.toLowerCase(), count]))
+  const ownTable = (table: string, names: Set<string>) =>
+    names.has(table.toLowerCase()) || names.has(renamed(table))
+  const countAfter = (table: string) => after.get(renamed(table))
   for (const [table, count] of before) {
-    const now = after.get(table)
-    if (now !== undefined && now < count && !own.deletes.has(table.toLowerCase())) {
+    const now = countAfter(table)
+    if (now !== undefined && now < count && !ownTable(table, own.deletes)) {
       found.push(problem(`deletes ${count - now} of ${count} rows from ${table}`))
     }
   }
-  const referencesAfter = referenceCounts(file)
-  for (const [key, count] of referencesBefore) {
-    const now = referencesAfter.get(key)
-    const table = key.slice(0, key.indexOf(" ("))
+  const referencesAfter = new Map(
+    referenceCounts(file).map((reference) => [referenceKey(reference), reference.count]),
+  )
+  for (const { table, columns, count } of referencesBefore) {
+    const now = referencesAfter.get(referenceKey({ table: renamed(table), columns }))
     // References lost with their rows are reported as deleted rows above.
-    const deleted = (before.get(table) ?? 0) - (after.get(table) ?? 0)
+    const deleted = (before.get(table) ?? 0) - (countAfter(table) ?? 0)
     const cleared = now === undefined ? 0 : count - now - Math.max(deleted, 0)
-    if (cleared > 0 && !own.updates.has(table.toLowerCase())) {
-      found.push(problem(`clears ${cleared} of ${count} references in ${key}`))
+    if (cleared > 0 && !ownTable(table, own.updates)) {
+      found.push(
+        problem(`clears ${cleared} of ${count} references in ${table} (${columns.join(", ")})`),
+      )
     }
   }
   for (const [key, count] of foreignKeyViolations(file)) {
@@ -159,6 +167,36 @@ function tablesWrittenBy(statements: readonly Statement[]): {
   return { deletes, updates }
 }
 
+/**
+ * Follows `ALTER TABLE … RENAME TO …` through the migration's statements:
+ * each of `tables` to the lower-case name it has afterwards.
+ */
+function renamesIn(statements: readonly Statement[], tables: readonly string[]) {
+  const current = new Map(tables.map((table) => [table.toLowerCase(), table.toLowerCase()]))
+  for (const { tokens } of statements) {
+    if (tokens[0]?.text.toUpperCase() !== "ALTER" || tokens[1]?.text.toUpperCase() !== "TABLE") {
+      continue
+    }
+    // A schema-qualified name: main.t.
+    const at = tokens[3]?.text === "." ? 4 : 2
+    const from = tokens[at]
+    const to = tokens[at + 3]
+    if (
+      from === undefined ||
+      to === undefined ||
+      tokens[at + 1]?.text.toUpperCase() !== "RENAME" ||
+      tokens[at + 2]?.text.toUpperCase() !== "TO"
+    ) {
+      continue
+    }
+    const old = identifierName(from).toLowerCase()
+    for (const [table, name] of current) {
+      if (name === old) current.set(table, identifierName(to).toLowerCase())
+    }
+  }
+  return (table: string): string => current.get(table.toLowerCase()) ?? table.toLowerCase()
+}
+
 /** A statement's tokens after a leading `WITH … AS (…)` clause, from the statement it prefixes. */
 function withoutCte(tokens: readonly Token[]): readonly Token[] {
   if (tokens[0]?.text.toUpperCase() !== "WITH") return tokens
@@ -199,14 +237,42 @@ function rowCounts(file: DatabaseSync): Map<string, number> {
   )
 }
 
-/** For each foreign key, how many rows reference a parent, keyed `<table> (<columns>)`. */
-function referenceCounts(file: DatabaseSync): Map<string, number> {
-  const counts = new Map<string, number>()
+interface References {
+  readonly table: string
+  readonly columns: readonly string[]
+  readonly count: number
+}
+
+function referenceKey(reference: Pick<References, "table" | "columns">): string {
+  return `${reference.table.toLowerCase()} (${reference.columns.join(", ").toLowerCase()})`
+}
+
+/**
+ * For each foreign key, how many rows reference a parent: with every column
+ * set, and, for a key with a SET DEFAULT action, not reset to the defaults.
+ */
+function referenceCounts(file: DatabaseSync): References[] {
+  const counts: References[] = []
   for (const table of ordinaryTables(file)) {
+    const defaults = new Map(
+      file
+        .prepare(`PRAGMA table_xinfo(${quote(table)})`)
+        .all()
+        .map((column) => [String(column.name), column.dflt_value]),
+    )
     for (const key of foreignKeysOf(file, table)) {
-      const set = key.from.map((column) => `${quote(column)} IS NOT NULL`).join(" AND ")
-      const row = file.prepare(`SELECT count(*) AS n FROM ${quote(table)} WHERE ${set}`).get()
-      counts.set(`${table} (${key.from.join(", ")})`, Number(row?.n))
+      const conditions = key.from.map((column) => `${quote(column)} IS NOT NULL`)
+      if (key.setsDefault) {
+        const reset = key.from.map((column) => {
+          const value = defaults.get(column)
+          return `${quote(column)} IS ${typeof value === "string" ? `(${value})` : "NULL"}`
+        })
+        conditions.push(`NOT (${reset.join(" AND ")})`)
+      }
+      const row = file
+        .prepare(`SELECT count(*) AS n FROM ${quote(table)} WHERE ${conditions.join(" AND ")}`)
+        .get()
+      counts.push({ table, columns: key.from, count: Number(row?.n) })
     }
   }
   return counts
@@ -316,8 +382,11 @@ function valueFor(table: string, column: Record<string, unknown>, integer: numbe
 
 interface ForeignKey {
   readonly parent: string
+  /** The columns on both sides, as their tables declare them. */
   readonly from: string[]
   readonly to: string[]
+  /** Whether a delete or update of the parent resets the columns to their defaults. */
+  readonly setsDefault: boolean
 }
 
 function foreignKeysOf(file: DatabaseSync, table: string): ForeignKey[] {
@@ -326,16 +395,38 @@ function foreignKeysOf(file: DatabaseSync, table: string): ForeignKey[] {
     .prepare(`PRAGMA foreign_key_list(${quote(table)})`)
     .all()
     .toSorted((a, b) => Number(a.seq) - Number(b.seq))
+  // SQLite matches a foreign key's column names without regard to case.
+  const ownColumns = declaredColumns(file, table)
   for (const row of rows) {
     const id = Number(row.id)
-    const key = keys.get(id) ?? { parent: String(row.table), from: [], to: [] }
-    key.from.push(String(row.from))
+    const key = keys.get(id) ?? {
+      parent: String(row.table),
+      from: [],
+      to: [],
+      setsDefault: row.on_delete === "SET DEFAULT" || row.on_update === "SET DEFAULT",
+    }
+    key.from.push(declared(ownColumns, String(row.from)))
     key.to.push(row.to === null ? "" : String(row.to))
     keys.set(id, key)
   }
-  return [...keys.values()].map((key) =>
-    key.to.some((to) => to === "") ? { ...key, to: primaryKeyOf(file, key.parent) } : key,
+  return [...keys.values()].map((key) => {
+    if (key.to.some((to) => to === "")) return { ...key, to: primaryKeyOf(file, key.parent) }
+    const parentColumns = declaredColumns(file, key.parent)
+    return { ...key, to: key.to.map((to) => declared(parentColumns, to)) }
+  })
+}
+
+function declaredColumns(file: DatabaseSync, table: string): Map<string, string> {
+  return new Map(
+    file
+      .prepare(`PRAGMA table_xinfo(${quote(table)})`)
+      .all()
+      .map((column) => [String(column.name).toLowerCase(), String(column.name)]),
   )
+}
+
+function declared(columns: ReadonlyMap<string, string>, name: string): string {
+  return columns.get(name.toLowerCase()) ?? name
 }
 
 function primaryKeyOf(file: DatabaseSync, table: string): string[] {
