@@ -31,6 +31,12 @@ The database contract (#17, D19 to D27). Its plan is `docs/plans/db-contract.md`
   `checkHistory`, `splitStatements`) and `/sqlite/node` (`replayMigrations`) (D26). Without
   `--base`, it takes `APP_KIT_MIGRATIONS_BASE` and `APP_KIT_MIGRATIONS_SQUASH`, which
   `worker.yml` sets on a pull request (D28).
+- **`app-kit d1-data push <file> <database-id>` and `pull <database-id> <file>`**: move an
+  app's rows between a standalone file and an empty D1 database through the D1 HTTP API's
+  import and export, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the
+  environment. Both sides need the schema from the same migrations; the move checks every
+  table's row count afterwards, and a pull writes nothing unless its rows keep every reference
+  (D21, D29).
 - **`app-kit check-foreign-keys <database>`**: `PRAGMA foreign_key_check` on a D1 database
   through `cf d1 query`, failing on any row and on any answer it cannot read (D28).
 - **`worker.yml`** checks out two commits deep and, on a pull request, gives the app's
