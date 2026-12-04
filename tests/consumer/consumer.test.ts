@@ -148,13 +148,13 @@ beforeAll(async () => {
     `import { DatabaseSync } from "node:sqlite"
 
 import { constraintViolationOf, type AppDatabase } from "@axelekwall/app-kit/sqlite"
-import { applyMigrations, nodeDatabase } from "@axelekwall/app-kit/sqlite/node"
+import { applyMigrations, nodeDatabase, openDatabase } from "@axelekwall/app-kit/sqlite/node"
+import { temporaryDatabase } from "@axelekwall/app-kit/testing"
 import { sql } from "drizzle-orm"
 
+const INIT = { name: "1_init/migration.sql", sql: "CREATE TABLE t (id TEXT PRIMARY KEY)" }
 const file = new DatabaseSync(":memory:")
-applyMigrations(file, [
-  { name: "1_init/migration.sql", sql: "CREATE TABLE t (id TEXT PRIMARY KEY)" },
-])
+applyMigrations(file, [INIT])
 const db: AppDatabase = nodeDatabase(file)
 try {
   const insert = sql\`INSERT INTO t VALUES ('a')\`
@@ -162,6 +162,12 @@ try {
 } catch (error) {
   console.log(JSON.stringify(constraintViolationOf(error)?.kind))
 }
+
+const temporary = temporaryDatabase([INIT])
+const opened = openDatabase(temporary.path, { create: false, migrations: [INIT] })
+console.log(JSON.stringify(opened.ok && opened.value.applied))
+if (opened.ok) opened.value.db.close()
+temporary.dispose()
 `,
   )
 
@@ -226,9 +232,9 @@ describe("the built package in an app", () => {
     expect(tests.code).toBe(0)
   })
 
-  test("runs /sqlite and /sqlite/node on Node, with the app's drizzle-orm", () => {
+  test("runs /sqlite, /sqlite/node and /testing on Node, with the app's drizzle-orm", () => {
     const sqlite = run(process.execPath, ["src/sqlite.ts"], app)
-    expect(sqlite.output).toBe('"primary-key"\n')
+    expect(sqlite.output).toBe('"primary-key"\n[]\n')
     expect(sqlite.code).toBe(0)
   })
 
