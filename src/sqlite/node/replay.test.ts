@@ -30,6 +30,16 @@ const kitRebuild = (around?: readonly [string, string]) =>
     ...(around === undefined ? [] : [around[1]]),
   )
 
+/** Drizzle Kit's rebuild of any table, with its new definition and copied columns. */
+const kitRebuildOf = (table: string, definition: string, columns: string) =>
+  migration(
+    "20260102000000_rebuild",
+    `CREATE TABLE \`__new_${table}\` (${definition});`,
+    `INSERT INTO \`__new_${table}\`(${columns}) SELECT ${columns} FROM \`${table}\`;`,
+    `DROP TABLE \`${table}\`;`,
+    `ALTER TABLE \`__new_${table}\` RENAME TO \`${table}\`;`,
+  )
+
 const DEFER: [string, string] = [
   "PRAGMA defer_foreign_keys = on;",
   "PRAGMA defer_foreign_keys = off;",
@@ -145,6 +155,48 @@ describe("replayMigrations", () => {
     expect(replayMigrations([init, kitRebuild()]).map((problem) => problem.message)).toEqual([
       "clears 1 of 1 references in child (parent_id)",
     ])
+  })
+
+  test("finds references reset to a non-null default through ON DELETE SET DEFAULT", () => {
+    const init = migration(
+      "20260101000000_init",
+      "CREATE TABLE `parent` (`id` text PRIMARY KEY);",
+      "CREATE TABLE `child` (`id` text PRIMARY KEY, `parent_id` text NOT NULL DEFAULT 'none' REFERENCES `parent`(`id`) ON DELETE SET DEFAULT);",
+      "INSERT INTO `parent` VALUES ('real'), ('none');",
+    )
+    const prune = migration("20260102000000_prune", "DELETE FROM `parent` WHERE `id` = 'real';")
+    expect(replayMigrations([init, prune]).map((problem) => problem.message)).toEqual([
+      "clears 1 of 1 references in child (parent_id)",
+    ])
+  })
+
+  test("follows a child renamed before its parent's rebuild", () => {
+    const rebuild = kitRebuild()
+    const renamed = {
+      ...rebuild,
+      sql: `ALTER TABLE \`child\` RENAME TO \`renamed_child\`;${BREAK}${rebuild.sql}`,
+    }
+    expect(
+      replayMigrations([tree(" ON DELETE CASCADE"), renamed]).map((problem) => problem.message),
+    ).toEqual(["deletes 1 of 1 rows from child", "deletes 1 of 1 rows from grandchild"])
+  })
+
+  test("seeds a child whose foreign key spells the parent's columns in another case", () => {
+    const init = migration(
+      "20260101000000_init",
+      "CREATE TABLE `parent` (`ID` integer PRIMARY KEY, `Name` text NOT NULL, UNIQUE (`Name`));",
+      "CREATE TABLE `child` (`id` integer PRIMARY KEY, `Parent_Name` text NOT NULL, FOREIGN KEY (`parent_name`) REFERENCES `parent`(`name`) ON DELETE CASCADE);",
+    )
+    expect(
+      replayMigrations([
+        init,
+        kitRebuildOf(
+          "parent",
+          "`ID` integer PRIMARY KEY, `Name` text NOT NULL, UNIQUE (`Name`)",
+          "`ID`, `Name`",
+        ),
+      ]).map((problem) => problem.message),
+    ).toEqual(["deletes 1 of 1 rows from child"])
   })
 
   test("leaves rows a migration deletes or updates itself to it", () => {
