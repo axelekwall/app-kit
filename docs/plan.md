@@ -41,7 +41,7 @@ tarball, which apps install by URL (D18); npm stays possible later without chang
 | `/sqlite/node` | `nodeDatabase`, `readMigrations`, `applyMigrations`, `openDatabase`, `adoptBaseline` (#17) | Node | Unreleased |
 | `/sqlite/d1` | `d1Database` (#17) | Workers | Unreleased |
 | `/sqlite/testing` | `describeDatabaseContract`, the behaviour suite (#17) | Workers, Node (Vitest) | Unreleased |
-| `/sqlite/vitest` | `d1TestMigrations` (#17) | Vite+ | Planned |
+| `/sqlite/vitest` | `d1TestMigrations` (#17, D27); `migrationsBefore` is in `/sqlite` | Vite+ | Unreleased |
 | `/runtime` | A Workers entry point; a Node entry point with config parsing and refusals, the listener, SIGTERM shutdown, the dev port and static files | Workers, Node | Planned |
 | `/server` | Host check, `/healthz`, request logs, `frame-ancestors` | Web APIs, Hono | Planned |
 | `/auth` | HKDF purposes, keys, sessions, scopes, middleware, sign-in and Access pages, table definitions, mountable under a path ([#18](https://github.com/axelekwall/app-kit/issues/18)) | Web Crypto, Hono JSX | Planned |

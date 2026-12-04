@@ -36,3 +36,21 @@ function compareSegments(a: string, b: string): number {
 function leadingNumber(segment: string): number {
   return Number.parseInt(segment.split("_")[0] ?? "", 10)
 }
+
+/**
+ * Splits migrations at `name`, for a test of one migration: apply `before`,
+ * seed rows in every table it touches, apply `from` (which starts with that
+ * migration), and count the rows. `name` is the migration's full name or its
+ * folder. Works on any list with names, such as the Vitest plugin's
+ * `D1Migration[]`, and keeps its order.
+ */
+export function migrationsBefore<T extends { readonly name: string }>(
+  migrations: readonly T[],
+  name: string,
+): { before: T[]; from: T[] } {
+  const index = migrations.findIndex(
+    (migration) => migration.name === name || migration.name.split("/")[0] === name,
+  )
+  if (index === -1) throw new Error(`No migration named ${name}`)
+  return { before: migrations.slice(0, index), from: migrations.slice(index) }
+}

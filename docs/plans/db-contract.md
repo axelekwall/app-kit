@@ -727,3 +727,7 @@ Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #2
 - 2026-12-02: PR 5 (#35), `app-kit check-migrations` (D26). The replay counts a loss only in a
   table the migration does not name, and seeds only ordinary tables. Next: PR 6,
   `/sqlite/vitest`.
+- 2026-12-02: PR 6, `/sqlite/vitest` (D27): `d1TestMigrations` for `vite.config.ts`, and
+  `migrationsBefore` in `/sqlite`. The workerd project applies the fixture folder with the
+  plugin and holds `d1_migrations` equal to the Node applier's. Next: PR 7, the post-apply
+  check in `worker.yml`.

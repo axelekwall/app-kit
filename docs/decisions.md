@@ -707,3 +707,22 @@ Inside D20, for `app-kit check-migrations`:
 - **`RELEASE` is refused with `SAVEPOINT`**, which the plan's list left out. Dotfiles in the
   folder are ignored, so a stray `.DS_Store` does not fail it.
 - **The command exits 1 on any problem** and 2 on bad arguments, as `app-kit check` does.
+
+## D27 — `/sqlite/vitest` and `migrationsBefore`
+
+**Date:** 2026-12-02 · **Status:** accepted-by-default
+
+Inside D19, for the workerd side of an app's migration tests:
+
+- **`migrationsBefore` is in `/sqlite`, not `/sqlite/vitest`** as the plan listed it. It runs
+  inside a workerd test, which cannot import the plugin's Node side that `/sqlite/vitest`
+  imports. It is generic over anything with a `name`, so it splits the plugin's
+  `D1Migration[]` and the Node applier's `Migration[]` alike, and takes a full name or a
+  folder.
+- **`d1TestMigrations` passes the folder in the pattern** (`<dir>/*/migration.sql`), which the
+  plugin requires, so names come out as `cf` records them.
+- **`@cloudflare/vitest-plugin` is an optional exact peer**, like Drizzle, and stays external in
+  the build; the consumer test checks the import is left for the app.
+- **app-kit's workerd project applies a fixture folder** with the plugin's `applyD1Migrations` and
+  compares `d1_migrations`' names and columns with what `applyMigrations` writes for the same
+  folder, computed on Node in `vite.config.ts` and passed as a binding.

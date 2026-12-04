@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process"
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { delimiter, dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test"
 
@@ -273,6 +274,24 @@ describe("the built package in an app", () => {
     }
     expect(seen.size).toBeGreaterThan(3)
     expect(runtime).toEqual([])
+  })
+
+  test("leaves the Cloudflare Vitest plugin to the app", async () => {
+    // The app here has no plugin installed, so the export is resolved, not imported.
+    const resolved = run(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        'console.log(import.meta.resolve("@axelekwall/app-kit/sqlite/vitest"))',
+      ],
+      app,
+    )
+    const entry = fileURLToPath(resolved.output.trim())
+    expect(entry).toMatch(/dist[\\/]sqlite[\\/]vitest\.mjs$/)
+    expect(await readFile(entry, "utf8")).toMatch(/from "@cloudflare\/vitest-plugin"/)
+    const types = await readFile(entry.replace(/\.mjs$/, ".d.mts"), "utf8")
+    expect(types).toContain("d1TestMigrations")
   })
 
   test("formats to the shared Vite+ configuration", async () => {

@@ -6,7 +6,7 @@ besides bumping the version and running the install and `kit:sync`.
 
 ## Unreleased
 
-The database contract (#17, D19 to D26). Its plan is `docs/plans/db-contract.md`.
+The database contract (#17, D19 to D27). Its plan is `docs/plans/db-contract.md`.
 
 - **`@axelekwall/app-kit/sqlite`**: `AppDatabase`, the async Drizzle database with `batch` and
   without `transaction`; `ConstraintViolation` and `constraintViolationOf`, which recognise the
@@ -29,6 +29,10 @@ The database contract (#17, D19 to D26). Its plan is `docs/plans/db-contract.md`
   migration; `--squash` allows the squash itself. The rules are functions in `/sqlite`
   (`checkLayout`, `checkStatements`, `checkHistory`, `splitStatements`) and `/sqlite/node`
   (`replayMigrations`) (D26).
+- **`@axelekwall/app-kit/sqlite/vitest`**: `d1TestMigrations`, the migrations for a workerd
+  test's Miniflare binding, read as `cf` reads Drizzle Kit's folders and refusing an empty list.
+  `@cloudflare/vitest-plugin` `1.10.0` is an optional exact peer dependency. `/sqlite` gains
+  `migrationsBefore`, which splits the migrations for a test of one of them (D27).
 - **`@axelekwall/app-kit/testing`**: `temporaryDatabase`, a migrated file in a temporary
   directory with a second connection on request.
 - **`@axelekwall/app-kit/sqlite/d1`**: `d1Database`, Drizzle's D1 driver typed as the contract.
@@ -43,6 +47,9 @@ The database contract (#17, D19 to D26). Its plan is `docs/plans/db-contract.md`
 - An app that runs `describeDatabaseContract` adds `server: { deps: { inline:
   ["@axelekwall/app-kit"] } }` to the `test` block of `vite.config.ts`, so the suite and its
   tests share one Vitest (D24).
+- An app's workerd tests take their migrations from `d1TestMigrations(import.meta.dirname)` in
+  `vite.config.ts`'s Miniflare bindings, in place of `readD1Migrations`, and an app with
+  `@cloudflare/vitest-plugin` installed must run `1.10.0`.
 - An app with `drizzle-orm` installed must run `1.0.0-rc.6`: pnpm checks an optional peer's
   version when it is installed, and reports an older Drizzle as an unmet peer.
 
