@@ -7,8 +7,18 @@
  *   app-kit check-migrations [--dir <folder>] [--base <ref>] [--squash] [--rows <file>]
  *                    check the migrations folder against the migration standard,
  *                    and exit 1 on any problem
+ *   app-kit check-foreign-keys <database>
+ *                    run PRAGMA foreign_key_check on a D1 database through cf,
+ *                    and exit 1 on any violation
  */
 
+import {
+  CHECK_FOREIGN_KEYS_USAGE,
+  checkForeignKeys,
+  CheckForeignKeysRefusal,
+  describeViolations,
+  parseCheckForeignKeys,
+} from "./check-foreign-keys.ts"
 import {
   CHECK_MIGRATIONS_USAGE,
   checkMigrations,
@@ -18,7 +28,7 @@ import {
 } from "./check-migrations.ts"
 import { type Drift, drift, SyncRefusal, sync } from "./sync.ts"
 
-const USAGE = `Usage: app-kit <sync|check>\n       ${CHECK_MIGRATIONS_USAGE}`
+const USAGE = `Usage: app-kit <sync|check>\n       ${CHECK_MIGRATIONS_USAGE}\n       ${CHECK_FOREIGN_KEYS_USAGE}`
 
 function describe(change: Drift): string {
   const what = {
@@ -33,7 +43,7 @@ function describe(change: Drift): string {
 const [command, ...rest] = process.argv.slice(2)
 
 if (command === "check-migrations") {
-  const options = parseCheckMigrations(rest)
+  const options = parseCheckMigrations(rest, process.env)
   if (typeof options === "string") {
     console.error(`app-kit check-migrations: ${options}\nUsage: ${CHECK_MIGRATIONS_USAGE}`)
     process.exit(2)
@@ -51,6 +61,29 @@ if (command === "check-migrations") {
   } catch (error) {
     if (!(error instanceof CheckMigrationsRefusal)) throw error
     console.error(`app-kit check-migrations: ${error.message}`)
+    process.exit(1)
+  }
+}
+
+if (command === "check-foreign-keys") {
+  const options = parseCheckForeignKeys(rest)
+  if (typeof options === "string") {
+    console.error(`app-kit check-foreign-keys: ${options}\nUsage: ${CHECK_FOREIGN_KEYS_USAGE}`)
+    process.exit(2)
+  }
+  try {
+    const violations = checkForeignKeys(options.database)
+    if (violations.length > 0) {
+      console.error(
+        `${violations.length} broken reference(s) in ${options.database}. The migrations are applied; fix them forward:\n${describeViolations(violations)}`,
+      )
+      process.exit(1)
+    }
+    console.log(`No broken references in ${options.database}.`)
+    process.exit(0)
+  } catch (error) {
+    if (!(error instanceof CheckForeignKeysRefusal)) throw error
+    console.error(`app-kit check-foreign-keys: ${error.message}`)
     process.exit(1)
   }
 }

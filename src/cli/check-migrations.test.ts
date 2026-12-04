@@ -17,8 +17,15 @@ function checkMigrations(...args: string[]) {
   const child = spawnSync(process.execPath, [MAIN, "check-migrations", ...args], {
     cwd: app,
     encoding: "utf8",
+    // worker.yml sets these on a pull request, for the app's own verify.
+    env: withoutBase(process.env),
   })
   return { code: child.status, stdout: child.stdout, stderr: child.stderr }
+}
+
+function withoutBase(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const { APP_KIT_MIGRATIONS_BASE: _, APP_KIT_MIGRATIONS_SQUASH: __, ...rest } = env
+  return rest
 }
 
 function git(...args: string[]) {
@@ -133,6 +140,23 @@ describe("parseCheckMigrations", () => {
       base: "origin/main",
       squash: true,
       rows: "r.sql",
+    })
+  })
+
+  test("takes the base from worker.yml's environment when --base is absent", () => {
+    const env = { APP_KIT_MIGRATIONS_BASE: "HEAD^1", APP_KIT_MIGRATIONS_SQUASH: "1" }
+    expect(parseCheckMigrations([], env)).toEqual({
+      dir: "migrations",
+      base: "HEAD^1",
+      squash: true,
+    })
+    expect(parseCheckMigrations(["--base", "main"], env)).toMatchObject({
+      base: "main",
+      squash: false,
+    })
+    expect(parseCheckMigrations([], { APP_KIT_MIGRATIONS_SQUASH: "1" })).toEqual({
+      dir: "migrations",
+      squash: false,
     })
   })
 
