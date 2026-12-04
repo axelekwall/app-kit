@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -108,6 +109,35 @@ describe("pending migrations", () => {
       undefined,
     )
     copy.close()
+  })
+
+  test("are not applied when the copy fails part-way, and no partial copy is left", () => {
+    openAndClose([NOTE])
+    run(
+      "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50) INSERT INTO note SELECT hex(randomblob(8)), hex(randomblob(2000)) FROM n",
+    )
+    const before = bytes()
+    // A file-size limit lets VACUUM INTO create its target and then fail writing it.
+    const script = join(directory, "open.ts")
+    writeFileSync(
+      script,
+      `import { openDatabase } from ${JSON.stringify(join(import.meta.dirname, "open.ts"))}
+openDatabase(${JSON.stringify(path)}, { migrations: ${JSON.stringify([NOTE, NOTE_INDEX])} })`,
+    )
+    const child = spawnSync(
+      "sh",
+      ["-c", 'ulimit -f 64; exec "$0" "$1"', process.execPath, script],
+      {
+        encoding: "utf8",
+      },
+    )
+
+    expect(child.stderr).toContain("disk I/O error")
+    expect(child.status).not.toBe(0)
+    expect(
+      readdirSync(directory).filter((name) => name !== "open.ts" && !name.startsWith("app.sqlite")),
+    ).toEqual([])
+    expect(bytes()).toEqual(before)
   })
 
   test("keep only the newest copies", () => {

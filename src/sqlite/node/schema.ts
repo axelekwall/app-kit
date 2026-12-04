@@ -140,14 +140,12 @@ function describeIndex(file: DatabaseSync, table: string, index: Row): string {
     .prepare(`PRAGMA index_xinfo(${quote(name)})`)
     .all()
     .filter((column) => Number(column.key) === 1)
-  const columns = keys.map((column) => String(column.name))
-  if (index.origin === "pk") {
-    const ordered = keys.map(
-      (column) =>
-        `${String(column.name)} collate ${String(column.coll)}${column.desc ? " desc" : ""}`,
-    )
-    return `primary key (${ordered.join(", ")})`
-  }
+  // Every key with its collation and order, which a constraint's index has no SQL to show.
+  const ordered = keys.map(
+    (column) =>
+      `${String(column.name)} collate ${String(column.coll)}${column.desc ? " desc" : ""}`,
+  )
+  if (index.origin === "pk") return `primary key (${ordered.join(", ")})`
   const plain =
     Number(index.partial) === 0 && keys.every((column) => Number(column.cid) >= 0 && !column.desc)
   // A unique constraint and a unique index on the same plain columns enforce the same thing.
@@ -160,7 +158,7 @@ function describeIndex(file: DatabaseSync, table: string, index: Row): string {
     .get(name)
   return typeof created?.sql === "string"
     ? canonical(tokenize(created.sql), table)
-    : `${index.unique ? "unique " : ""}index ${name} (${columns.join(", ")})`
+    : `${index.unique ? "unique " : ""}index ${name} (${ordered.join(", ")})`
 }
 
 interface Clauses {
