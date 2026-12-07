@@ -11,7 +11,7 @@
  *   app-kit d1-data pull <database-id> <file>
  *                    move an app's rows between a standalone file and an empty
  *                    D1 database, or back, through the D1 HTTP API
- *   app-kit check-foreign-keys <database>
+ *   app-kit check-foreign-keys <database-id>
  *                    run PRAGMA foreign_key_check on a D1 database through cf,
  *                    and exit 1 on any violation
  */

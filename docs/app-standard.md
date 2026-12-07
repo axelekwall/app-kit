@@ -287,10 +287,16 @@ app's scripts:
 |---|---|---|
 | `verify:full` | `vp check`, the tests and the build | Every run |
 | `deploy:check` | `cf deploy --prebuilt --dry-run` on that build. It needs no credentials | Every run, deploys on or off; required with deploys on |
-| `migrate:remote` | `cf d1 migrations apply <database> --dir migrations --pattern 'migrations/*/migration.sql'` ([Database](#database)) | Pushes to `main` |
-| `migrate:check` | `app-kit check-foreign-keys <database>`, the same database: fails on a broken reference the migrations left | Pushes to `main`, after the migrations |
+| `migrate:remote` | `cf d1 migrations apply <database-id> --dir migrations --pattern 'migrations/*/migration.sql'` ([Database](#database)) | Pushes to `main` |
+| `migrate:check` | `app-kit check-foreign-keys <database-id>`, the same database: fails on a broken reference the migrations left | Pushes to `main`, after the migrations |
 | `deploy:prebuilt` | `cf deploy --prebuilt` of the checked build | Pushes to `main`, after the migrations |
 
+- **The database's id, not its name.** `cf` 1.0.0-rc.6 accepts only a D1 database's id
+  (`cf d1 list`) in `cf d1 migrations apply` and `cf d1 query`; a database or binding name is
+  refused. The id is a repository variable, passed through `app-kit.json`'s `ci.variables`
+  (`"variables": { "DATABASE_ID": "${{ vars.DATABASE_ID }}" }`), and the scripts read it from
+  the environment, failing when it is unset:
+  `"migrate:check": "app-kit check-foreign-keys \"${DATABASE_ID:?the D1 database's id}\""`.
 - **The Cloudflare Vite plugin through `workerPlugins`.** The plugin empties
   `.cloudflare/output` whenever a config resolves as a build, and `vp check`, `vp lint`,
   `vp fmt` and editor tooling load `vite.config.ts` that way. An app adds it as

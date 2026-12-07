@@ -26,7 +26,7 @@ the package is [docs/plan.md](docs/plan.md).
 | `app-kit sync` / `app-kit check` | Writes the shared blocks of `AGENTS.md` and `CLAUDE.md` and the shared files; reports drift | A package script, and a test in each app |
 | `app-kit check-migrations` | Holds the migrations folder to the migration standard: its layout, what a migration may say, a replay with a row in every table, and the history against the base branch | In `verify`, held to the base branch in CI |
 | `app-kit d1-data push <file> <database-id>`, `pull <database-id> <file>` | Moves an app's rows between a standalone file and an empty D1 database through the D1 HTTP API, and checks every table's count | Once, when an app moves to or from D1 |
-| `app-kit check-foreign-keys <database>` | `PRAGMA foreign_key_check` on a D1 database through `cf`, failing on any broken reference | In `migrate:check`, after `migrate:remote` in CI |
+| `app-kit check-foreign-keys <database-id>` | `PRAGMA foreign_key_check` on a D1 database through `cf`, failing on any broken reference | In `migrate:check`, after `migrate:remote` in CI |
 | `@axelekwall/app-kit/sqlite` | The database contract: `AppDatabase`, `constraintViolationOf`, the revision guard, chunking, the migration order | `import`, with `drizzle-orm` as the app's own dependency |
 | `@axelekwall/app-kit/sqlite/node` | The contract on `node:sqlite`: `nodeDatabase`, `readMigrations`, `applyMigrations` into `d1_migrations`, and `openDatabase`, the standalone build's open lifecycle with `adoptBaseline` | `import`, on Node only |
 | `@axelekwall/app-kit/sqlite/d1` | `d1Database`: Drizzle's D1 driver typed as the contract | `import`, in a Worker |
