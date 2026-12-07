@@ -296,7 +296,7 @@ app's scripts:
   refused. The id is a repository variable, passed through `app-kit.json`'s `ci.variables`
   (`"variables": { "DATABASE_ID": "${{ vars.DATABASE_ID }}" }`), and the scripts read it from
   the environment, failing when it is unset:
-  `"migrate:check": "app-kit check-foreign-keys \"${DATABASE_ID:?the D1 database's id}\""`.
+  `"migrate:check": "app-kit check-foreign-keys \"${DATABASE_ID:?set DATABASE_ID to the D1 database id}\""`.
 - **The Cloudflare Vite plugin through `workerPlugins`.** The plugin empties
   `.cloudflare/output` whenever a config resolves as a build, and `vp check`, `vp lint`,
   `vp fmt` and editor tooling load `vite.config.ts` that way. An app adds it as

@@ -121,6 +121,8 @@ describe("app-kit check-foreign-keys", () => {
   test("names what is wrong with the arguments", () => {
     expect(parseCheckForeignKeys([])).toBe("give the D1 database's id")
     expect(parseCheckForeignKeys(["a", "b"])).toBe("unknown argument b")
-    expect(parseCheckForeignKeys(["app-db"])).toEqual({ database: "app-db" })
+    expect(parseCheckForeignKeys(["00000000-0000-4000-8000-000000000001"])).toEqual({
+      database: "00000000-0000-4000-8000-000000000001",
+    })
   })
 })
