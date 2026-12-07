@@ -126,7 +126,9 @@ export function checkMigrations(
 /** Drizzle Kit 0.x's `<dir>/<name>.sql` files, as the history names them. */
 function flatMigrations(folder: string, entries: readonly FolderEntry[]): Migration[] {
   return entries
-    .filter((entry) => entry.files === null && entry.name.endsWith(".sql"))
+    .filter(
+      (entry) => entry.files === null && entry.name.endsWith(".sql") && !entry.name.startsWith("."),
+    )
     .map((entry) => ({ name: entry.name, sql: readFileSync(join(folder, entry.name), "utf8") }))
 }
 
@@ -155,7 +157,7 @@ function replay(head: readonly Migration[], rows: string | undefined): Migration
  * When `dir` holds none at `ref`, the folder may have moved here in this
  * branch: then the migrations of every folder at `ref` that holds them
  * (`<folder>/*\/migration.sql`, or Kit 0.x's `<folder>/meta/_journal.json`)
- * and is gone from the app now count instead.
+ * and holds none in the app now count instead.
  */
 function baseMigrations(app: string, ref: string, dir: string): Migration[] {
   const git = (...args: string[]) =>
@@ -187,8 +189,18 @@ function baseMigrations(app: string, ref: string, dir: string): Migration[] {
   const own = migrationFiles(list(folder), folder)
   if (own.length > 0) return read(own, `${folder}/`)
   return movedFolders(list("."), folder)
-    .filter((moved) => !existsSync(join(app, moved)))
+    .filter((moved) => !holdsMigrations(join(app, moved)))
     .flatMap((moved) => read(migrationFiles(list(moved), moved), `${moved}/`))
+}
+
+/** Whether `folder` holds a migration in the working tree, in either Drizzle Kit layout. */
+function holdsMigrations(folder: string): boolean {
+  if (!existsSync(folder)) return false
+  return readdirSync(folder, { withFileTypes: true }).some((entry) =>
+    entry.isDirectory()
+      ? existsSync(join(folder, entry.name, "migration.sql"))
+      : entry.name.endsWith(".sql"),
+  )
 }
 
 /** The paths under `folder` that hold a migration, in either Drizzle Kit layout. */

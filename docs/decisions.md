@@ -859,10 +859,12 @@ Kit 0.x's flat files, or one that also moved the folder, passed without `--squas
   removed.
 - **A moved folder is found, not declared.** When `<dir>` holds no migration on the base, every
   other folder on the base that holds `*/migration.sql` or Kit 0.x's `meta/_journal.json`, and
-  no longer exists in the app, is taken as the folder's earlier place. The issue proposed
+  holds no migration in the app now, is taken as the folder's earlier place, even if the folder
+  itself is left with other files in it. The issue proposed
   naming the folder in `app-kit.json`; that would need a new key there, declared on the base
   before the move, and a branch that moves the folder could still name the wrong one. A folder
-  that still exists, such as a test fixture, is never taken.
+  that still holds migrations, such as a test fixture, is never taken. The cost: a branch that
+  adds an app's first migrations and also deletes such a folder is refused, and is split.
 - **A move alone passes.** Names are relative to the folder, as `cf` records them, so the same
   migrations with the same SQL compare equal.
 

@@ -128,8 +128,10 @@ describe("app-kit check-migrations", () => {
     git("mv", "service/db", "service/migrations")
     expect(checkMigrations("--base", "main").code).toBe(0)
 
-    // A move that squashes is a squash.
+    // A move that squashes is a squash, even when the old folder is left with other files.
     await rm(join(app, "migrations"), { recursive: true })
+    await mkdir(join(app, "db/meta"), { recursive: true })
+    await writeFile(join(app, "db/meta/_journal.json"), "{}")
     await addMigration("20261203000000_baseline", "CREATE TABLE note (id text PRIMARY KEY);")
     const squashed = checkMigrations("--base", "main")
     expect(squashed.stderr).toContain(
