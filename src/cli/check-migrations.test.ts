@@ -1,0 +1,144 @@
+import { execFileSync, spawnSync } from "node:child_process"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test"
+
+import { parseCheckMigrations } from "./check-migrations.ts"
+
+const MAIN = join(import.meta.dirname, "main.ts")
+
+let repository: string
+let app: string
+
+/** The command as an app in a directory of a repository runs it. */
+function checkMigrations(...args: string[]) {
+  const child = spawnSync(process.execPath, [MAIN, "check-migrations", ...args], {
+    cwd: app,
+    encoding: "utf8",
+  })
+  return { code: child.status, stdout: child.stdout, stderr: child.stderr }
+}
+
+function git(...args: string[]) {
+  execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: repository, stdio: "ignore" })
+}
+
+async function addMigration(folder: string, sql: string) {
+  await mkdir(join(app, "migrations", folder), { recursive: true })
+  await writeFile(join(app, "migrations", folder, "migration.sql"), sql)
+}
+
+beforeEach(async () => {
+  repository = await mkdtemp(join(tmpdir(), "app-kit-check-migrations-"))
+  app = join(repository, "service")
+  await mkdir(app)
+  git("init", "-q", "-b", "main")
+  git("config", "user.email", "test@example.com")
+  git("config", "user.name", "Test")
+  await addMigration("20261201000000_init", "CREATE TABLE note (id text PRIMARY KEY);")
+  git("add", "-A")
+  git("commit", "-q", "-m", "init")
+})
+
+afterEach(async () => {
+  await rm(repository, { recursive: true, force: true })
+})
+
+describe("app-kit check-migrations", () => {
+  test("passes a folder that follows the standard, against its base", async () => {
+    await addMigration("20261202000000_more", "ALTER TABLE note ADD body text;")
+    const result = checkMigrations("--base", "main")
+    expect(result.stdout).toBe("2 migration(s) in migrations pass the check.\n")
+    expect(result.code).toBe(0)
+  })
+
+  test("names every problem and exits 1", async () => {
+    await writeFile(
+      join(app, "migrations/20261201000000_init/migration.sql"),
+      "CREATE TABLE note (id text);",
+    )
+    await addMigration("20261202000000_off", "PRAGMA foreign_keys=OFF;")
+    const result = checkMigrations("--base", "main")
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain("2 problem(s) in migrations:")
+    expect(result.stderr).toContain(
+      "20261202000000_off/migration.sql: statement 1 sets PRAGMA foreign_keys",
+    )
+    expect(result.stderr).toContain(
+      "20261201000000_init/migration.sql: 20261201000000_init/migration.sql is on the base and changed here",
+    )
+  })
+
+  test("allows the squash only with --squash", async () => {
+    await rm(join(app, "migrations/20261201000000_init"), { recursive: true })
+    await addMigration("20261203000000_baseline", "CREATE TABLE note (id text PRIMARY KEY);")
+    expect(checkMigrations("--base", "main").code).toBe(1)
+    expect(checkMigrations("--base", "main", "--squash").code).toBe(0)
+  })
+
+  test("refuses an unknown base, and a missing folder, with a message", async () => {
+    const unknown = checkMigrations("--base", "origin/nowhere")
+    expect(unknown.code).toBe(1)
+    expect(unknown.stderr).toContain("origin/nowhere is not a commit here")
+    const missing = checkMigrations("--dir", "db")
+    expect(missing.stderr).toBe("app-kit check-migrations: there is no folder db\n")
+    expect(missing.code).toBe(1)
+  })
+
+  test("reads the supplied rows from the app's directory", async () => {
+    await writeFile(join(app, "rows.sql"), "DELETE FROM note;")
+    const result = checkMigrations("--rows", "rows.sql")
+    expect(result.stderr).toBe("app-kit check-migrations: --rows: statement 1 is not an INSERT\n")
+    expect(result.code).toBe(1)
+    const missing = checkMigrations("--rows", "none.sql")
+    expect(missing.stderr).toMatch(/^app-kit check-migrations: cannot read --rows .*none\.sql: /)
+    expect(missing.code).toBe(1)
+  })
+
+  test("refuses a folder outside the repository with --base", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "app-kit-outside-"))
+    try {
+      await mkdir(join(outside, "20261201000000_init"))
+      await writeFile(join(outside, "20261201000000_init/migration.sql"), "CREATE TABLE x (id);")
+      const result = checkMigrations("--dir", outside, "--base", "main")
+      expect(result.stderr).toMatch(/^app-kit check-migrations: cannot read .* at main: /)
+      expect(result.code).toBe(1)
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
+  test("refuses a folder whose migration.sql is a directory", async () => {
+    await mkdir(join(app, "migrations/20261202000000_odd/migration.sql"), { recursive: true })
+    const result = checkMigrations()
+    expect(result.stderr).toContain("20261202000000_odd")
+    expect(result.code).toBe(1)
+  })
+
+  test("takes an absolute folder", async () => {
+    const result = checkMigrations("--dir", join(app, "migrations"), "--base", "main")
+    expect(result.code).toBe(0)
+  })
+})
+
+describe("parseCheckMigrations", () => {
+  test("reads the options, with the folder defaulting to migrations", () => {
+    expect(parseCheckMigrations([])).toEqual({ dir: "migrations", squash: false })
+    expect(
+      parseCheckMigrations(["--dir", "db", "--base", "origin/main", "--squash", "--rows", "r.sql"]),
+    ).toEqual({
+      dir: "db",
+      base: "origin/main",
+      squash: true,
+      rows: "r.sql",
+    })
+  })
+
+  test("names what is wrong", () => {
+    expect(parseCheckMigrations(["--base"])).toBe("--base needs a value")
+    expect(parseCheckMigrations(["--squash"])).toBe("--squash needs --base")
+    expect(parseCheckMigrations(["--force"])).toBe("unknown argument --force")
+  })
+})

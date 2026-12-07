@@ -9,3 +9,15 @@ export { ConstraintViolation, constraintViolationOf, type ConstraintKind } from 
 export { changedRows, isStaleRevision, nextRevision } from "./guards.ts"
 export { chunkRows, MAX_BOUND_PARAMETERS } from "./limits.ts"
 export { compareMigrationNames, MIGRATIONS_TABLE } from "./migrations.ts"
+export {
+  checkHistory,
+  checkLayout,
+  checkStatements,
+  MAX_STATEMENT_BYTES,
+  splitStatements,
+  type FolderEntry,
+  type MigrationProblem,
+  type MigrationRule,
+  type Statement,
+} from "./rules.ts"
+export { tokenize, type Token } from "./sql.ts"

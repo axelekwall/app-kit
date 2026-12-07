@@ -672,3 +672,38 @@ Inside D19 and D20, for `openDatabase` and `adoptBaseline` in `/sqlite/node`:
 - **`temporaryDatabase` takes the migrations, empty by default, and `relations`**, and lives in
   `/testing` as the plan says. Its `dispose` is synchronous, since closing a `node:sqlite` file
   is.
+
+## D26 — The migration check's details
+
+**Date:** 2026-12-02 · **Status:** accepted-by-default
+
+Inside D20, for `app-kit check-migrations`:
+
+- **The rules that need no database are functions in `/sqlite`**: `checkLayout`,
+  `checkStatements`, `checkHistory` and `splitStatements`, built on one SQL tokenizer
+  (`tokenize`) that the schema comparison also uses. The replay needs `node:sqlite`, so
+  `replayMigrations` is in `/sqlite/node`. The command reads the folder, git and the rows file,
+  and composes them.
+- **The replay runs each migration in one transaction**, as D1 does, so
+  `defer_foreign_keys` behaves as it will there. A migration's own transaction statements are
+  skipped (rule 4 reports them). It goes on after a migration with a problem and stops at the
+  first that fails, since later ones build on it.
+- **A loss counts only in a table the migration does not name for it**: deleted rows in a table
+  it has no `DELETE FROM` (or `UPDATE OR REPLACE`) for, and references cleared by
+  `ON DELETE SET NULL` or `SET DEFAULT`, beyond the rows deleted, in a table it does not
+  `UPDATE`. A migration that prunes a table on purpose passes; a backfill beside a rebuild of
+  the table's parent that cascades into it does not.
+- **Only ordinary tables are seeded and counted.** A virtual table and its shadow tables belong
+  to their module, and a generated row there means nothing.
+- **Each empty table gets one generated row before each migration**, parents first: a value of
+  the column's type affinity, and a foreign key's columns from a row of its parent. Integers are
+  7340033 first, so a seed migration's own `id = 1` does not collide, then 1, for a CHECK such
+  as `IN (0, 1)`. It tries
+  every column first, so CHECKs and indexes on optional ones are exercised, then only the
+  required ones. A table that still refuses is **untestable, which fails the check**: a warning
+  would be skipped. `--rows <file>` takes `INSERT`s, each run when its table is empty.
+- **Rule 6 compares a base migration's bytes**, so any edit, whitespace included, counts as a
+  change. `--squash` needs `--base`.
+- **`RELEASE` is refused with `SAVEPOINT`**, which the plan's list left out. Dotfiles in the
+  folder are ignored, so a stray `.DS_Store` does not fail it.
+- **The command exits 1 on any problem** and 2 on bad arguments, as `app-kit check` does.

@@ -722,5 +722,8 @@ Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #2
   undefined (reading 'config')"; the project's `./node_modules/.bin/vp` passes. The plugin's
   `workerd` and `esbuild` need their build scripts allowed in `pnpm-workspace.yaml`, or a fresh
   install fails. Next: PR 4, `openDatabase`, `adoptBaseline` and `/testing`.
-- 2026-12-02: PR 4, `openDatabase`, `adoptBaseline` and `/testing` (D25). Schemas are compared
+- 2026-12-02: PR 4 (#34), `openDatabase`, `adoptBaseline` and `/testing` (D25). Schemas are compared
   through SQLite's pragmas rather than their SQL text. Next: PR 5, `app-kit check-migrations`.
+- 2026-12-02: PR 5 (#35), `app-kit check-migrations` (D26). The replay counts a loss only in a
+  table the migration does not name, and seeds only ordinary tables. Next: PR 6,
+  `/sqlite/vitest`.

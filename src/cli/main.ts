@@ -4,11 +4,21 @@
  *
  *   app-kit sync     write the shared agent workflow into the app in this directory
  *   app-kit check    report what sync would change, and exit 1 if anything would
+ *   app-kit check-migrations [--dir <folder>] [--base <ref>] [--squash] [--rows <file>]
+ *                    check the migrations folder against the migration standard,
+ *                    and exit 1 on any problem
  */
 
+import {
+  CHECK_MIGRATIONS_USAGE,
+  checkMigrations,
+  CheckMigrationsRefusal,
+  describeProblems,
+  parseCheckMigrations,
+} from "./check-migrations.ts"
 import { type Drift, drift, SyncRefusal, sync } from "./sync.ts"
 
-const USAGE = "Usage: app-kit <sync|check>"
+const USAGE = `Usage: app-kit <sync|check>\n       ${CHECK_MIGRATIONS_USAGE}`
 
 function describe(change: Drift): string {
   const what = {
@@ -21,6 +31,30 @@ function describe(change: Drift): string {
 }
 
 const [command, ...rest] = process.argv.slice(2)
+
+if (command === "check-migrations") {
+  const options = parseCheckMigrations(rest)
+  if (typeof options === "string") {
+    console.error(`app-kit check-migrations: ${options}\nUsage: ${CHECK_MIGRATIONS_USAGE}`)
+    process.exit(2)
+  }
+  try {
+    const { migrations, problems } = checkMigrations(process.cwd(), options)
+    if (problems.length > 0) {
+      console.error(
+        `${problems.length} problem(s) in ${options.dir}:\n${describeProblems(problems)}`,
+      )
+      process.exit(1)
+    }
+    console.log(`${migrations} migration(s) in ${options.dir} pass the check.`)
+    process.exit(0)
+  } catch (error) {
+    if (!(error instanceof CheckMigrationsRefusal)) throw error
+    console.error(`app-kit check-migrations: ${error.message}`)
+    process.exit(1)
+  }
+}
+
 if (rest.length > 0 || (command !== "sync" && command !== "check")) {
   console.error(USAGE)
   process.exit(2)

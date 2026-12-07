@@ -17,3 +17,4 @@ export {
   type OpenOptions,
   type OpenResult,
 } from "./open.ts"
+export { replayMigrations, type ReplayOptions } from "./replay.ts"
