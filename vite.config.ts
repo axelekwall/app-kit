@@ -18,6 +18,7 @@ const config: ViteUserConfigExport = defineConfig({
       "sqlite/node": "src/sqlite/node/index.ts",
       "sqlite/d1": "src/sqlite/d1/index.ts",
       "sqlite/testing": "src/sqlite/testing/index.ts",
+      testing: "src/testing/index.ts",
     },
     platform: "node",
     format: "esm",

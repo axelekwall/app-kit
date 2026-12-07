@@ -1,0 +1,353 @@
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
+
+import { sql } from "drizzle-orm"
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test"
+
+import type { Migration } from "./migrations.ts"
+import { describeRefusal, openDatabase, preMigrationCopies, type OpenOptions } from "./open.ts"
+
+const NOTE: Migration = {
+  name: "20260101000001_note/migration.sql",
+  sql: "CREATE TABLE note (id text PRIMARY KEY NOT NULL, body text NOT NULL);",
+}
+const NOTE_INDEX: Migration = {
+  name: "20260101000002_note_index/migration.sql",
+  sql: "CREATE INDEX note_body ON note (body);",
+}
+
+let directory: string
+let path: string
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), "app-kit-open-"))
+  path = join(directory, "app.sqlite")
+})
+afterEach(() => rmSync(directory, { recursive: true, force: true }))
+
+function openAndClose(migrations: readonly Migration[], options: Partial<OpenOptions> = {}) {
+  const opened = openDatabase(path, { create: true, migrations, ...options })
+  if (!opened.ok) throw new Error(describeRefusal(opened.refusal))
+  opened.value.db.close()
+  return opened.value
+}
+
+function run(statements: string) {
+  const file = new DatabaseSync(path)
+  file.exec(statements)
+  file.close()
+}
+
+function query(statement: string) {
+  const file = new DatabaseSync(path, { readOnly: true })
+  try {
+    return file.prepare(statement).all()
+  } finally {
+    file.close()
+  }
+}
+
+const bytes = () => readFileSync(path)
+
+describe("a fresh file", () => {
+  test("is created and brought up to the migrations, with no copy", () => {
+    const opened = openAndClose([NOTE_INDEX, NOTE])
+    expect(opened.applied).toEqual([NOTE.name, NOTE_INDEX.name])
+    expect(opened.backup).toBeNull()
+    expect(opened.adopted).toBeNull()
+    expect(query("SELECT name FROM d1_migrations ORDER BY id").map((row) => row.name)).toEqual([
+      NOTE.name,
+      NOTE_INDEX.name,
+    ])
+  })
+
+  test("is refused, not created, when the caller only reads", () => {
+    const opened = openDatabase(path, { create: false, migrations: [NOTE] })
+    expect(opened.ok ? null : opened.refusal.kind).toBe("absent")
+    expect(existsSync(path)).toBe(false)
+  })
+
+  test("gets the pragmas", async () => {
+    const opened = openDatabase(path, { create: true, migrations: [] })
+    if (!opened.ok) throw new Error("refused")
+    const { db } = opened.value
+    const pragma = async (name: string) =>
+      Object.values((await db.get<Record<string, unknown>>(sql.raw(`PRAGMA ${name}`))) ?? {})[0]
+    expect(await pragma("journal_mode")).toBe("wal")
+    expect(await pragma("busy_timeout")).toBe(5000)
+    expect(await pragma("synchronous")).toBe(1)
+    expect(await pragma("foreign_keys")).toBe(1)
+    expect(await pragma("legacy_alter_table")).toBe(0)
+    db.close()
+  })
+
+  test("takes the rollback journal when asked", () => {
+    openAndClose([NOTE], { journalMode: "delete" })
+    expect(query("PRAGMA journal_mode")).toEqual([{ journal_mode: "delete" }])
+  })
+})
+
+describe("pending migrations", () => {
+  test("are applied without a copy when the file holds no data", () => {
+    openAndClose([NOTE])
+    const opened = openAndClose([NOTE, NOTE_INDEX])
+    expect(opened.applied).toEqual([NOTE_INDEX.name])
+    expect(opened.backup).toBeNull()
+  })
+
+  test("are applied after a VACUUM INTO copy when the file holds data", () => {
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'kept')")
+    const opened = openAndClose([NOTE, NOTE_INDEX], { now: () => 1000 })
+
+    expect(opened.backup).toBe(join(directory, "app.before-20260101000002_note_index-1000.sqlite"))
+    const copy = new DatabaseSync(opened.backup ?? "", { readOnly: true })
+    expect(copy.prepare("SELECT body FROM note").all()).toEqual([{ body: "kept" }])
+    expect(copy.prepare("SELECT 1 FROM sqlite_master WHERE name = 'note_body'").get()).toBe(
+      undefined,
+    )
+    copy.close()
+  })
+
+  test("are not applied when the copy fails part-way, and no partial copy is left", () => {
+    openAndClose([NOTE])
+    run(
+      "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50) INSERT INTO note SELECT hex(randomblob(8)), hex(randomblob(2000)) FROM n",
+    )
+    const before = bytes()
+    // A file-size limit lets VACUUM INTO create its target and then fail writing it.
+    const script = join(directory, "open.ts")
+    writeFileSync(
+      script,
+      `import { openDatabase } from ${JSON.stringify(join(import.meta.dirname, "open.ts"))}
+openDatabase(${JSON.stringify(path)}, { migrations: ${JSON.stringify([NOTE, NOTE_INDEX])} })`,
+    )
+    const child = spawnSync(
+      "sh",
+      ["-c", 'ulimit -f 64; exec "$0" "$1"', process.execPath, script],
+      {
+        encoding: "utf8",
+      },
+    )
+
+    expect(child.stderr).toContain("disk I/O error")
+    expect(child.status).not.toBe(0)
+    expect(
+      readdirSync(directory).filter((name) => name !== "open.ts" && !name.startsWith("app.sqlite")),
+    ).toEqual([])
+    expect(bytes()).toEqual(before)
+  })
+
+  test("keep only the newest copies", () => {
+    const steps = Array.from({ length: 5 }, (_, index): Migration => ({
+      name: `2026010100010${index}_step/migration.sql`,
+      sql: `CREATE TABLE step_${index} (id text PRIMARY KEY NOT NULL);`,
+    }))
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'kept')")
+    // The owner's own file with a similar name is not a copy, and is never pruned.
+    writeFileSync(join(directory, "app.before-upgrade.sqlite"), "mine")
+    for (let count = 1; count <= steps.length; count++) {
+      openAndClose([NOTE, ...steps.slice(0, count)], { now: () => count, copiesKept: 2 })
+    }
+    expect(preMigrationCopies(path).map((copy) => copy.replace(`${directory}/`, ""))).toEqual([
+      "app.before-20260101000104_step-5.sqlite",
+      "app.before-20260101000103_step-4.sqlite",
+    ])
+    expect(existsSync(join(directory, "app.before-upgrade.sqlite"))).toBe(true)
+  })
+})
+
+describe("a migration that keeps failing", () => {
+  test("keeps the copy from before it, however often it is retried", () => {
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'kept')")
+    const failing: Migration = {
+      name: "20260101000005_failing/migration.sql",
+      sql: "CREATE TABLE extra (id text); INSERT INTO missing VALUES (1);",
+    }
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      expect(() =>
+        openDatabase(path, {
+          create: true,
+          migrations: [NOTE, failing],
+          copiesKept: 1,
+          now: () => attempt,
+        }),
+      ).toThrow("no such table: missing")
+    }
+    expect(preMigrationCopies(path).map((copy) => copy.replace(`${directory}/`, ""))).toEqual([
+      "app.before-20260101000005_failing-1.sqlite",
+    ])
+  })
+
+  test("with no copies kept, reports none", () => {
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'kept')")
+    expect(openAndClose([NOTE, NOTE_INDEX], { copiesKept: 0 }).backup).toBeNull()
+    expect(preMigrationCopies(path)).toEqual([])
+  })
+})
+
+describe("refusals leave the file unchanged", () => {
+  test("a file written by a newer version", () => {
+    openAndClose([NOTE, NOTE_INDEX])
+    const before = bytes()
+    const opened = openDatabase(path, { create: true, migrations: [NOTE] })
+    expect(opened.ok ? null : opened.refusal).toEqual({
+      kind: "newer-schema",
+      path,
+      unknown: NOTE_INDEX.name,
+      newestKnown: NOTE.name,
+    })
+    expect(bytes().equals(before)).toBe(true)
+    if (!opened.ok) expect(describeRefusal(opened.refusal)).toContain("Nothing was changed")
+  })
+
+  test("a file that is not a database", () => {
+    writeFileSync(path, "not a database at all, just text that is long enough to be a header")
+    const before = bytes()
+    const opened = openDatabase(path, { create: true, migrations: [NOTE] })
+    expect(opened.ok ? null : opened.refusal.kind).toBe("unreadable")
+    expect(bytes().equals(before)).toBe(true)
+  })
+
+  test("a file with tables whose schema is not the baseline's", () => {
+    run("CREATE TABLE note (id text PRIMARY KEY NOT NULL, body text)")
+    const before = bytes()
+    const opened = openDatabase(path, { create: true, migrations: [NOTE] })
+    expect(opened.ok ? null : opened.refusal.kind).toBe("not-adoptable")
+    if (!opened.ok) expect(describeRefusal(opened.refusal)).toContain("table note differs")
+    expect(bytes().equals(before)).toBe(true)
+  })
+
+  test("a file with tables when no migrations ship", () => {
+    run("CREATE TABLE note (id text PRIMARY KEY NOT NULL)")
+    const before = bytes()
+    const opened = openDatabase(path, { create: true, migrations: [] })
+    expect(opened.ok ? null : opened.refusal).toMatchObject({
+      kind: "not-adoptable",
+      reason: "no-baseline",
+    })
+    expect(bytes().equals(before)).toBe(true)
+  })
+})
+
+describe("a file another process migrates after it was inspected", () => {
+  test("is refused when that process was a newer version", () => {
+    openAndClose([NOTE])
+    const opened = openDatabase(path, {
+      create: true,
+      migrations: [NOTE],
+      beforeMigrating: () => openAndClose([NOTE, NOTE_INDEX]),
+    })
+    expect(opened.ok ? null : opened.refusal.kind).toBe("newer-schema")
+  })
+
+  test("is not adopted again when another open adopted it after the inspection", () => {
+    run(`${NOTE.sql} INSERT INTO note VALUES ('n1', 'kept');`)
+    const opened = openDatabase(path, {
+      create: true,
+      migrations: [NOTE, NOTE_INDEX],
+      beforeMigrating: () => openAndClose([NOTE]),
+    })
+    if (!opened.ok) throw new Error(describeRefusal(opened.refusal))
+    opened.value.db.close()
+    expect(opened.value.adopted).toBeNull()
+    expect(opened.value.applied).toEqual([NOTE_INDEX.name])
+    expect(query("SELECT name FROM d1_migrations ORDER BY id").map((row) => row.name)).toEqual([
+      NOTE.name,
+      NOTE_INDEX.name,
+    ])
+  })
+})
+
+describe("a file built by the migrations before a squash", () => {
+  const OLD_HISTORY = `
+    CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY, hash text NOT NULL, created_at numeric);
+    INSERT INTO __drizzle_migrations (hash, created_at) VALUES ('h1', 1), ('h2', 2);
+    CREATE TABLE note (id text PRIMARY KEY NOT NULL);
+    ALTER TABLE note ADD body text NOT NULL DEFAULT '';
+    INSERT INTO note VALUES ('n1', 'kept');
+  `
+
+  test("is adopted onto the baseline, copied first, and then migrated", () => {
+    run(OLD_HISTORY)
+    const opened = openAndClose([NOTE_INDEX, NOTE_BASELINE], { now: () => 7 })
+    expect(opened.adopted).toBe(NOTE_BASELINE.name)
+    expect(opened.applied).toEqual([NOTE_INDEX.name])
+    expect(opened.backup).toBe(join(directory, "app.before-20260101000001_note-7.sqlite"))
+    expect(query("SELECT name FROM d1_migrations ORDER BY id").map((row) => row.name)).toEqual([
+      NOTE_BASELINE.name,
+      NOTE_INDEX.name,
+    ])
+    expect(query("SELECT 1 FROM sqlite_master WHERE name = '__drizzle_migrations'")).toEqual([])
+    expect(query("SELECT id, body FROM note")).toEqual([{ id: "n1", body: "kept" }])
+  })
+
+  test("is copied before adoption even when nothing else is pending", () => {
+    run(OLD_HISTORY)
+    const opened = openAndClose([NOTE_BASELINE], { now: () => 8 })
+    expect(opened.adopted).toBe(NOTE_BASELINE.name)
+    expect(opened.applied).toEqual([])
+    expect(opened.backup).not.toBeNull()
+  })
+})
+
+const NOTE_BASELINE: Migration = {
+  name: NOTE.name,
+  sql: "CREATE TABLE `note` (\n\t`id` text PRIMARY KEY,\n\t`body` text DEFAULT '' NOT NULL\n);",
+}
+
+describe("a migration that breaks a foreign key", () => {
+  // Foreign keys are on while migrating, as on D1, so the insert itself fails.
+  test("is rolled back with its row", () => {
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'x')")
+    const broken: Migration = {
+      name: "20260101000003_broken/migration.sql",
+      sql: "CREATE TABLE tag (id text PRIMARY KEY, note_id text REFERENCES note(id));\n--> statement-breakpoint\nINSERT INTO tag VALUES ('t', 'missing');",
+    }
+    expect(() => openDatabase(path, { create: true, migrations: [NOTE, broken] })).toThrow(
+      "FOREIGN KEY constraint failed",
+    )
+    expect(query("SELECT 1 FROM sqlite_master WHERE name = 'tag'")).toEqual([])
+  })
+})
+
+describe("a migration that rebuilds a table the way Drizzle Kit does", () => {
+  test("renames it with its table-qualified CHECK constraints rewritten", () => {
+    const rebuild: Migration = {
+      name: "20260101000004_note_rebuild/migration.sql",
+      sql: [
+        'CREATE TABLE `__new_note` (`id` text PRIMARY KEY NOT NULL, `body` text NOT NULL, CONSTRAINT "note_body_short" CHECK(length("__new_note"."body") < 10));',
+        "INSERT INTO `__new_note`(`id`, `body`) SELECT `id`, `body` FROM `note`;",
+        "DROP TABLE `note`;",
+        "ALTER TABLE `__new_note` RENAME TO `note`;",
+      ].join("\n--> statement-breakpoint\n"),
+    }
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'x')")
+    openAndClose([NOTE, rebuild])
+    expect(String(query("SELECT sql FROM sqlite_master WHERE name = 'note'")[0]?.sql)).toContain(
+      'CHECK(length("note"."body") < 10)',
+    )
+    expect(query("SELECT id FROM note")).toEqual([{ id: "n1" }])
+  })
+})
+
+describe("two connections to one file", () => {
+  test("see each other's committed writes", async () => {
+    const first = openDatabase(path, { create: true, migrations: [NOTE] })
+    const second = openDatabase(path, { create: true, migrations: [NOTE] })
+    if (!first.ok || !second.ok) throw new Error("refused")
+    await first.value.db.run(sql`INSERT INTO note VALUES ('n1', 'from the first')`)
+    expect(await second.value.db.all(sql`SELECT body FROM note`)).toEqual([
+      { body: "from the first" },
+    ])
+    first.value.db.close()
+    second.value.db.close()
+  })
+})

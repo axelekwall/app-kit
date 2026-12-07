@@ -23,10 +23,11 @@ the package is [docs/plan.md](docs/plan.md).
 | `.github/workflows/worker.yml` | The gate, a deploy dry run, D1 migrations and the deploy on `main`; the optional standalone image | `uses:` at the same tag, written by sync |
 | `app-kit sync` / `app-kit check` | Writes the shared blocks of `AGENTS.md` and `CLAUDE.md` and the shared files; reports drift | A package script, and a test in each app |
 | `@axelekwall/app-kit/sqlite` | The database contract: `AppDatabase`, `constraintViolationOf`, the revision guard, chunking, the migration order | `import`, with `drizzle-orm` as the app's own dependency |
-| `@axelekwall/app-kit/sqlite/node` | The contract on `node:sqlite`: `nodeDatabase`, `readMigrations`, `applyMigrations` into `d1_migrations` | `import`, on Node only |
+| `@axelekwall/app-kit/sqlite/node` | The contract on `node:sqlite`: `nodeDatabase`, `readMigrations`, `applyMigrations` into `d1_migrations`, and `openDatabase`, the standalone build's open lifecycle with `adoptBaseline` | `import`, on Node only |
 | `@axelekwall/app-kit/sqlite/d1` | `d1Database`: Drizzle's D1 driver typed as the contract | `import`, in a Worker |
 | `@axelekwall/app-kit/sqlite/testing` | `describeDatabaseContract`, the behaviour suite both targets pass | In an app's tests, on workerd and on Node |
-| `/runtime`, `/server`, `/auth`, `/testing` | Runtime entry points, middleware, auth, test helpers | Planned: [docs/plan.md](docs/plan.md#the-package) |
+| `@axelekwall/app-kit/testing` | `temporaryDatabase`, a migrated file in a temporary directory | In an app's Node tests |
+| `/runtime`, `/server`, `/auth` | Runtime entry points, middleware, auth | Planned: [docs/plan.md](docs/plan.md#the-package) |
 
 Code moves in once two apps run a copy of it. Domain code and small values such as `LocalDate`
 and `Money` stay in each app.
