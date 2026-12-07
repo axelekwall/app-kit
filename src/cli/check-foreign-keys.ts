@@ -1,5 +1,5 @@
 /**
- * `app-kit check-foreign-keys <database>`: the check `worker.yml` runs after
+ * `app-kit check-foreign-keys <database-id>`: the check `worker.yml` runs after
  * applying D1 migrations. D1 applies a migration with foreign keys deferred,
  * and `PRAGMA defer_foreign_keys = off` discards violations rather than
  * failing, so a migration can commit broken references. This asks D1 through
@@ -11,12 +11,15 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-export const CHECK_FOREIGN_KEYS_USAGE = "app-kit check-foreign-keys <database>"
+export const CHECK_FOREIGN_KEYS_USAGE = "app-kit check-foreign-keys <database-id>"
 
-/** The database `cf` names (its name or id), or a message naming what is wrong. */
+/**
+ * The D1 database's id, or a message naming what is wrong. `cf` 1.0.0-rc.6
+ * accepts only the id (`cf d1 list`), not the database's or the binding's name.
+ */
 export function parseCheckForeignKeys(args: readonly string[]): { database: string } | string {
   const [database, ...extra] = args
-  if (database === undefined || database.startsWith("--")) return "name the database"
+  if (database === undefined || database.startsWith("--")) return "give the D1 database's id"
   if (extra.length > 0) return `unknown argument ${extra[0] ?? ""}`
   return { database }
 }
