@@ -756,3 +756,42 @@ Inside D20, for `worker.yml`:
   change to those fixtures needs the label too. The post-apply check has not run against D1; its first run is an app's
   first deploy.
 
+## D29 — The data move's details
+
+**Date:** 2026-12-02 · **Status:** accepted-by-default
+
+Inside D21, for `app-kit d1-data`:
+
+- **A command of the `app-kit` CLI**, `push <file> <database-id>` and `pull <database-id>
+  <file>`, rather than a script an app copies. It calls the HTTP API with `fetch`, with the
+  token and account from `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the names `cf`
+  reads.
+- **Rows only, into an empty side.** Both sides get the schema from the migrations first
+  (`cf` applies the baseline; `openDatabase` builds the file). The move refuses a receiving
+  side whose app tables hold rows, so it never merges. Bookkeeping (`d1_migrations`,
+  `__drizzle_migrations`, `sqlite_sequence`, `_cf_…`) and virtual tables stay with each side;
+  generated columns are left for each side to compute.
+- **Our dump is one `INSERT` per row**, parents before children and after `PRAGMA
+  defer_foreign_keys = on`, with literals that keep each value's storage class: integers
+  exact, REALs with a decimal point (`-0.0` too), blobs as `X'…'`, text with a NUL byte as
+  `CAST(X'…' AS TEXT)`. AUTOINCREMENT counters follow the rows, so ids of deleted rows are not
+  handed out again; a pull takes D1's.
+- **A push refuses before writing anything** when a statement is over D1's 100 KB limit, or
+  when the file has `INSERT` triggers, which D1 would run on every imported row. The app drops
+  such a trigger in a migration before the move and creates it again after. A pull drops them
+  inside its transaction and creates them again before the commit.
+- **A pull reads D1's data-only export** and refuses any statement that is not an `INSERT`, a
+  `PRAGMA defer_foreign_keys` or a `DELETE FROM sqlite_sequence`, so a dump with schema in it
+  cannot half-apply. It applies the rows in one transaction and rolls back on a broken
+  reference, or when any table's count differs from D1's own `count(*)`.
+- **A push checks every table's count on D1 afterwards** through the query endpoint. D1 has no
+  rollback for an import; a mismatch is reported with Time Travel as the way back.
+- **The API calls follow Wrangler's `d1 execute --file` and `d1 export`**: both poll until
+  `status` is `complete` and fail on `success: false` or `status: "error"`; an export's
+  download is the completed answer's `result.signed_url`; an `init` without `upload_url`
+  means D1 already holds the upload and is processing it. A pull exports only the app's
+  tables, and refuses a schema with virtual tables, since D1 cannot export a database that has
+  them.
+- **Tested against a local stand-in** for the API, built from Cloudflare's documented import
+  and export flows. It has not run against D1; its first run is an app's first move.
+

@@ -701,7 +701,7 @@ detail to redo them.
 
 ## Progress log
 
-Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #22.
+Active: none. The stack (#30 to #38) is handed over to the owner for review.
 
 - 2026-12-01: design written from the spikes above, then revised after a fresh-context review
   (more spikes: the `changes()` fresh case, batch failures for every kind, codecs, the subtree
@@ -727,11 +727,14 @@ Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #2
 - 2026-12-02: PR 5 (#35), `app-kit check-migrations` (D26). The replay counts a loss only in a
   table the migration does not name, and seeds only ordinary tables. Next: PR 6,
   `/sqlite/vitest`.
-- 2026-12-02: PR 6, `/sqlite/vitest` (D27): `d1TestMigrations` for `vite.config.ts`, and
+- 2026-12-02: PR 6 (#36), `/sqlite/vitest` (D27): `d1TestMigrations` for `vite.config.ts`, and
   `migrationsBefore` in `/sqlite`. The workerd project applies the fixture folder with the
   plugin and holds `d1_migrations` equal to the Node applier's. Next: PR 7, the post-apply
   check in `worker.yml`.
-- 2026-12-02: PR 7, the migration checks in CI (D28): `app-kit check-foreign-keys` as each
+- 2026-12-02: PR 7 (#37), the migration checks in CI (D28): `app-kit check-foreign-keys` as each
   app's `migrate:check` after `migrate:remote`, and the history check against `HEAD^1` on pull
   requests through the app's own `verify`. Tested locally only against D1's recorded output.
   Next: PR 8, the data move.
+- 2026-12-02: PR 8, `app-kit d1-data push|pull` (D29), the data move through the D1 HTTP API.
+  Tested against a local stand-in for the API only. Next: the owner reviews and merges the
+  stack; the release is its own pull request.
