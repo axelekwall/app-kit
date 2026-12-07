@@ -50,6 +50,11 @@
       "types": "./dist/sqlite/testing.d.mts",
       "default": "./dist/sqlite/testing.mjs"
     },
+    "./sqlite/vitest": {
+      "app-kit-source": "./src/sqlite/vitest/index.ts",
+      "types": "./dist/sqlite/vitest.d.mts",
+      "default": "./dist/sqlite/vitest.mjs"
+    },
     "./testing": {
       "app-kit-source": "./src/testing/index.ts",
       "types": "./dist/testing.d.mts",
@@ -77,10 +82,14 @@
     "yaml": "2.9.1"
   },
   "peerDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.0",
     "drizzle-orm": "1.0.0-rc.6",
     "vite-plus": "1.8.0"
   },
   "peerDependenciesMeta": {
+    "@cloudflare/vitest-plugin": {
+      "optional": true
+    },
     "drizzle-orm": {
       "optional": true
     }
