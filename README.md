@@ -5,10 +5,12 @@ database (or a Node image with SQLite), a React SPA, and coding agents doing mos
 Each app pins an exact release. Bumping it brings the app the shared code, configuration, CI and
 agent workflow.
 
-**Status:** `0.2.0` moves the agent workflow, the configuration bases and CI to Workers, pnpm,
-Node and Vite+ ([#16](https://github.com/axelekwall/app-kit/issues/16),
-[docs/plans/v0.2-workers.md](docs/plans/v0.2-workers.md)). No application code yet; the database
-contract is next ([#17](https://github.com/axelekwall/app-kit/issues/17)). See
+**Status:** `0.3.0` adds the database contract: one Drizzle database over D1 and `node:sqlite`,
+the migration standard and its checks, and the data move into D1
+([#17](https://github.com/axelekwall/app-kit/issues/17),
+[docs/plans/db-contract.md](docs/plans/db-contract.md)). `0.2.0` moved the agent workflow, the
+configuration bases and CI to Workers, pnpm, Node and Vite+
+([#16](https://github.com/axelekwall/app-kit/issues/16)). See
 [CHANGELOG.md](CHANGELOG.md).
 
 The standard this implements is [docs/app-standard.md](docs/app-standard.md), and the plan for

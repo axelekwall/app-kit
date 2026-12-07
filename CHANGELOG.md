@@ -4,7 +4,7 @@ One section per release, newest first. Versions are SemVer; while in `0.x`, a br
 bumps the minor version. "Upgrade" lists what an app must do when it bumps to that release,
 besides bumping the version and running the install and `kit:sync`.
 
-## Unreleased
+## 0.3.0
 
 The database contract (#17, D19 to D27). Its plan is `docs/plans/db-contract.md`.
 
@@ -57,6 +57,8 @@ The database contract (#17, D19 to D27). Its plan is `docs/plans/db-contract.md`
 
 ### Upgrade
 
+- The dependency: the tarball URL becomes
+  `https://github.com/axelekwall/app-kit/releases/download/v0.3.0/app-kit-0.3.0.tgz`.
 - An app on the migration standard runs `app-kit check-migrations` in `verify` (D26). In CI it
   is then held to the pull request's base with no change to the app's workflow (D28). Do not
   pass `--base` in the script: CI fetches only the merge commit and its parents.
