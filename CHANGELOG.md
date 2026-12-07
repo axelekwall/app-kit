@@ -18,9 +18,17 @@ The database contract (#17, D19 to D22). Its plan is `docs/plans/db-contract.md`
   (Drizzle's proxy driver with the node-sqlite codecs, batches in `BEGIN IMMEDIATE`);
   `readMigrations` and `applyMigrations`, which keep `d1_migrations` as `cf` does, with foreign
   keys on, and roll back a migration that leaves broken references (D20, D23).
+- **`@axelekwall/app-kit/sqlite/d1`**: `d1Database`, Drizzle's D1 driver typed as the contract.
+- **`@axelekwall/app-kit/sqlite/testing`**: `describeDatabaseContract`, the behaviour suite
+  (values, the five constraint kinds alone and in batches, rollback, the revision guard, the
+  `changes()` skip, `changedRows`, the parameter limit), with its schema and teardown. app-kit
+  runs it on Node and on workerd against a local D1 database (D24).
 
 ### Upgrade
 
+- An app that runs `describeDatabaseContract` adds `server: { deps: { inline:
+  ["@axelekwall/app-kit"] } }` to the `test` block of `vite.config.ts`, so the suite and its
+  tests share one Vitest (D24).
 - An app with `drizzle-orm` installed must run `1.0.0-rc.6`: pnpm checks an optional peer's
   version when it is installed, and reports an older Drizzle as an unmet peer.
 

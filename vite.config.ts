@@ -1,3 +1,4 @@
+import { cloudflareTest } from "@cloudflare/vitest-plugin"
 import { defineConfig, type ViteUserConfigExport } from "vite-plus"
 
 import { fmt, lint } from "./src/vite-plus.ts"
@@ -15,6 +16,8 @@ const config: ViteUserConfigExport = defineConfig({
       "vite-plus": "src/vite-plus.ts",
       sqlite: "src/sqlite/index.ts",
       "sqlite/node": "src/sqlite/node/index.ts",
+      "sqlite/d1": "src/sqlite/d1/index.ts",
+      "sqlite/testing": "src/sqlite/testing/index.ts",
     },
     platform: "node",
     format: "esm",
@@ -31,6 +34,23 @@ const config: ViteUserConfigExport = defineConfig({
         // app-kit's own tests import the package by name; this resolves it to the source, so
         // they never run against a stale build. Setting conditions replaces Vite's defaults for
         // the server, so they are listed after it.
+        ssr: {
+          resolve: { conditions: ["app-kit-source", "module", "node", "development|production"] },
+        },
+      },
+      {
+        // The database contract on workerd, against a local D1 database. No Worker and no
+        // cloudflare.config.ts: the binding is declared here.
+        extends: true,
+        plugins: [
+          cloudflareTest({
+            miniflare: { compatibilityDate: "2026-11-10", d1Databases: ["DB"] },
+          }),
+        ],
+        test: {
+          name: "workerd",
+          include: ["tests/workerd/*.test.ts"],
+        },
         ssr: {
           resolve: { conditions: ["app-kit-source", "module", "node", "development|production"] },
         },

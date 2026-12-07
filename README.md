@@ -24,7 +24,9 @@ the package is [docs/plan.md](docs/plan.md).
 | `app-kit sync` / `app-kit check` | Writes the shared blocks of `AGENTS.md` and `CLAUDE.md` and the shared files; reports drift | A package script, and a test in each app |
 | `@axelekwall/app-kit/sqlite` | The database contract: `AppDatabase`, `constraintViolationOf`, the revision guard, chunking, the migration order | `import`, with `drizzle-orm` as the app's own dependency |
 | `@axelekwall/app-kit/sqlite/node` | The contract on `node:sqlite`: `nodeDatabase`, `readMigrations`, `applyMigrations` into `d1_migrations` | `import`, on Node only |
-| `/sqlite/d1`, `/runtime`, `/server`, `/auth`, `/testing` | The database adapters and migrations, runtime entry points, middleware, auth, test helpers | Planned: [docs/plan.md](docs/plan.md#the-package) |
+| `@axelekwall/app-kit/sqlite/d1` | `d1Database`: Drizzle's D1 driver typed as the contract | `import`, in a Worker |
+| `@axelekwall/app-kit/sqlite/testing` | `describeDatabaseContract`, the behaviour suite both targets pass | In an app's tests, on workerd and on Node |
+| `/runtime`, `/server`, `/auth`, `/testing` | Runtime entry points, middleware, auth, test helpers | Planned: [docs/plan.md](docs/plan.md#the-package) |
 
 Code moves in once two apps run a copy of it. Domain code and small values such as `LocalDate`
 and `Money` stay in each app.

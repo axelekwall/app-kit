@@ -599,3 +599,33 @@ Inside D19 and D20, for `/sqlite/node`:
   naming each foreign key whose violation count grew. Counts per key, not rows, since a rebuild
   renumbers rowids. Statements are prepared per call, without a cache,
   since dynamic `IN` lists and chunked inserts would grow one without bound.
+
+## D24 — The behaviour suite and the workerd project
+
+**Date:** 2026-12-02 · **Status:** accepted-by-default
+
+Inside D19, for `/sqlite/d1`, `/sqlite/testing` and app-kit's own tests:
+
+- **The suite imports `vite-plus/test`**, as the apps' tests do; `vite-plus` is already a
+  required peer. The plan had `vitest` as an optional peer for it; that is not needed.
+- **It brings its own tables** (`CONTRACT_SCHEMA`, dropped by `CONTRACT_TEARDOWN`), prefixed
+  `contract_`, so it runs against any empty database. On workerd, storage is shared between
+  tests, so the D1 setup drops them before and after each test.
+- **app-kit's workerd project declares its D1 binding in Miniflare options**, with no
+  `cloudflare.config.ts` and no `cf` dev dependency; the plan had a test-only config file.
+- **`tests/workerd/` has its own `tsconfig.json`** with Workers' types and no DOM, excluded from
+  the root one, which keeps the DOM library the Node code is checked with.
+- **`d1Database` types its binding as Drizzle's `AnyD1Database`**, so the published
+  declarations do not need `@cloudflare/workers-types`.
+- **`pnpm-workspace.yaml` allows the build scripts of `workerd` and `esbuild`**, which the
+  Cloudflare plugin brings in, as wowget's service does; pnpm refuses a fresh install with them
+  ignored. The consumer fixture copies the file and so allows them too.
+- **The workerd test environment has `Buffer` without `nodejs_compat`**, from the plugin, so the
+  suite's bytes check asserts a `Uint8Array`, which both a `Buffer` and a plain array pass.
+- **Apps inline app-kit in Vitest to run the suite.** Vitest loads `node_modules` outside its
+  module graph, so the built suite's `vite-plus/test` would reach a Vitest with no runner state.
+  `test.server.deps.inline: ["@axelekwall/app-kit"]` fixes it; the suite turns the resulting
+  error into one that names the setting. Taking the test functions as parameters would avoid
+  the setting, at the cost of every call site. The consumer test runs the published suite.
+- **`test` runs the `unit` and `workerd` projects**, so `verify` and CI run the suite on both
+  targets.
