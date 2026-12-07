@@ -527,7 +527,9 @@ It refuses:
    that exists on the base, and a new migration that sorts before the newest one on the base.
    This replaces the hash comparison bikestack and homeflow make at open time. `--squash`
    allows exactly one replacement: every base migration removed and one baseline added, for
-   the squash pull request;
+   the squash pull request. The base's migrations include Drizzle Kit 0.x's flat `*.sql`
+   files, and, when the folder holds none on the base, those of a folder that has since left
+   the app (D32);
 7. a statement over 100 KB.
 
 Rule 5 needs rows to exist. The check inserts one generated row per table, in dependency

@@ -845,3 +845,26 @@ Issue #44, items 1 and 2.
   than reading as "no script".
 - **With deploys on, a missing `deploy:check` still fails** the job, with a message naming it,
   as `vp run deploy:check` did before.
+
+## D32 — The history rule after a move or from flat files
+
+**Date:** 2026-12-07 · **Status:** accepted-by-default
+
+Issue #45, item 1: the rule read only `<dir>/*/migration.sql` on the base, so a squash from
+Kit 0.x's flat files, or one that also moved the folder, passed without `--squash`.
+
+- **Flat files count on both sides.** On the base, `<dir>/<name>.sql` is a migration named
+  `<name>.sql`, as `cf` would have recorded it. On the branch, such a file is still refused by
+  the layout rule, and it is also compared, so an edited one reads as changed rather than
+  removed.
+- **A moved folder is found, not declared.** When `<dir>` holds no migration on the base, every
+  other folder on the base that holds `*/migration.sql` or Kit 0.x's `meta/_journal.json`, and
+  holds no migration in the app now, is taken as the folder's earlier place, even if the folder
+  itself is left with other files in it. The issue proposed
+  naming the folder in `app-kit.json`; that would need a new key there, declared on the base
+  before the move, and a branch that moves the folder could still name the wrong one. A folder
+  that still holds migrations, such as a test fixture, is never taken. The cost: a branch that
+  adds an app's first migrations and also deletes such a folder is refused, and is split.
+- **A move alone passes.** Names are relative to the folder, as `cf` records them, so the same
+  migrations with the same SQL compare equal.
+

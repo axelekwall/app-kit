@@ -18,6 +18,10 @@ Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0
   check`, `vp lint` and `vp fmt` do, so the build `deploy:check` reads could be gone.
 - **`worker.yml` runs `deploy:check` whenever the app has it** (#44, D31), with deploys on or
   off. The dry run needs no credentials. With deploys on, a missing script still fails the job.
+- **The history rule of `check-migrations` sees more of the base** (#45, D32): Drizzle Kit
+  0.x's flat `<dir>/*.sql` files, and, when the folder holds no migrations on the base, those of
+  a migrations folder that has since left the app. Squashing either away now needs `--squash`
+  (the `squash-migrations` label in CI), and editing a flat migration is refused.
 
 ### Upgrade
 
