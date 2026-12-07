@@ -23,7 +23,8 @@ the package is [docs/plan.md](docs/plan.md).
 | `.github/workflows/worker.yml` | The gate, a deploy dry run, D1 migrations and the deploy on `main`; the optional standalone image | `uses:` at the same tag, written by sync |
 | `app-kit sync` / `app-kit check` | Writes the shared blocks of `AGENTS.md` and `CLAUDE.md` and the shared files; reports drift | A package script, and a test in each app |
 | `@axelekwall/app-kit/sqlite` | The database contract: `AppDatabase`, `constraintViolationOf`, the revision guard, chunking, the migration order | `import`, with `drizzle-orm` as the app's own dependency |
-| `/sqlite/d1`, `/sqlite/node`, `/runtime`, `/server`, `/auth`, `/testing` | The database adapters and migrations, runtime entry points, middleware, auth, test helpers | Planned: [docs/plan.md](docs/plan.md#the-package) |
+| `@axelekwall/app-kit/sqlite/node` | The contract on `node:sqlite`: `nodeDatabase`, `readMigrations`, `applyMigrations` into `d1_migrations` | `import`, on Node only |
+| `/sqlite/d1`, `/runtime`, `/server`, `/auth`, `/testing` | The database adapters and migrations, runtime entry points, middleware, auth, test helpers | Planned: [docs/plan.md](docs/plan.md#the-package) |
 
 Code moves in once two apps run a copy of it. Domain code and small values such as `LocalDate`
 and `Money` stay in each app.

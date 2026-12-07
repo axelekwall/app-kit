@@ -141,22 +141,24 @@ beforeAll(async () => {
   await write("src/ok.ts", 'export const first = (values: string[]) => values[0] ?? ""\n')
   await write(
     "src/sqlite.ts",
-    [
-      'import { DatabaseSync } from "node:sqlite"',
-      "",
-      'import { constraintViolationOf, type AppDatabase } from "@axelekwall/app-kit/sqlite"',
-      "",
-      "export type Database = AppDatabase",
-      "",
-      'const file = new DatabaseSync(":memory:")',
-      'file.exec("CREATE TABLE t (id TEXT PRIMARY KEY)")',
-      "try {",
-      "  file.exec(\"INSERT INTO t VALUES ('a'), ('a')\")",
-      "} catch (error) {",
-      "  console.log(JSON.stringify(constraintViolationOf(error)?.kind))",
-      "}",
-      "",
-    ].join("\n"),
+    `import { DatabaseSync } from "node:sqlite"
+
+import { constraintViolationOf, type AppDatabase } from "@axelekwall/app-kit/sqlite"
+import { applyMigrations, nodeDatabase } from "@axelekwall/app-kit/sqlite/node"
+import { sql } from "drizzle-orm"
+
+const file = new DatabaseSync(":memory:")
+applyMigrations(file, [
+  { name: "1_init/migration.sql", sql: "CREATE TABLE t (id TEXT PRIMARY KEY)" },
+])
+const db: AppDatabase = nodeDatabase(file)
+try {
+  const insert = sql\`INSERT INTO t VALUES ('a')\`
+  await db.batch([db.run(insert), db.run(insert)])
+} catch (error) {
+  console.log(JSON.stringify(constraintViolationOf(error)?.kind))
+}
+`,
   )
 
   const install = run(VP, ["install", "--prefer-offline"], app)
@@ -197,7 +199,7 @@ describe("the built package in an app", () => {
     expect(tests.code).toBe(0)
   })
 
-  test("runs /sqlite on Node, with the app's drizzle-orm", () => {
+  test("runs /sqlite and /sqlite/node on Node, with the app's drizzle-orm", () => {
     const sqlite = run(process.execPath, ["src/sqlite.ts"], app)
     expect(sqlite.output).toBe('"primary-key"\n')
     expect(sqlite.code).toBe(0)
@@ -234,7 +236,8 @@ describe("the built package in an app", () => {
   })
 
   test("type-checks against the TypeScript base by package name", async () => {
-    expect(run(VP, ["check", "src"], app).code).toBe(0)
+    const clean = run(VP, ["check", "src"], app)
+    expect(clean.code, clean.output).toBe(0)
 
     // noUncheckedIndexedAccess, from the base, makes the element `number | undefined`.
     await write("src/bad.ts", "export const n: number = [1][0]\n")

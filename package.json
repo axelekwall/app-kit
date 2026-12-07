@@ -35,6 +35,11 @@
       "types": "./dist/sqlite.d.mts",
       "default": "./dist/sqlite.mjs"
     },
+    "./sqlite/node": {
+      "app-kit-source": "./src/sqlite/node/index.ts",
+      "types": "./dist/sqlite/node.d.mts",
+      "default": "./dist/sqlite/node.mjs"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
