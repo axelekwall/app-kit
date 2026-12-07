@@ -4,6 +4,21 @@ One section per release, newest first. Versions are SemVer; while in `0.x`, a br
 bumps the minor version. "Upgrade" lists what an app must do when it bumps to that release,
 besides bumping the version and running the install and `kit:sync`.
 
+## Unreleased
+
+Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0.3.1.md`.
+
+- **`openDatabase` prunes only its own copies** (#43, D30): `<stem>.before-<migration
+  folder>-<13-digit ms><ext>`, for a folder among the migrations it was given. An app's own
+  file with a similar name, such as `app.before-reset-2.sqlite`, is no longer deleted.
+  `preMigrationCopies` takes the migrations as an optional second argument.
+
+### Upgrade
+
+- An app that passes `copiesKept: Number.MAX_SAFE_INTEGER` to keep its own files can drop it.
+- After a squash, the copies taken before the old migrations are no longer pruned. Delete them
+  by hand once they are not needed.
+
 ## 0.3.0
 
 The database contract (#17, D19 to D27). Its plan is `docs/plans/db-contract.md`.
