@@ -4,6 +4,22 @@ One section per release, newest first. Versions are SemVer; while in `0.x`, a br
 bumps the minor version. "Upgrade" lists what an app must do when it bumps to that release,
 besides bumping the version and running the install and `kit:sync`.
 
+## Unreleased
+
+The database contract (#17, D19 to D22). Its plan is `docs/plans/db-contract.md`.
+
+- **`@axelekwall/app-kit/sqlite`**: `AppDatabase`, the async Drizzle database with `batch` and
+  without `transaction`; `ConstraintViolation` and `constraintViolationOf`, which recognise the
+  five constraint kinds from D1's and `node:sqlite`'s errors; `nextRevision`,
+  `isStaleRevision` and `changedRows` for guarded batches; `chunkRows` and
+  `MAX_BOUND_PARAMETERS`; `MIGRATIONS_TABLE` and `compareMigrationNames`. `drizzle-orm`
+  `1.0.0-rc.6` is an optional exact peer dependency.
+
+### Upgrade
+
+- An app with `drizzle-orm` installed must run `1.0.0-rc.6`: pnpm checks an optional peer's
+  version when it is installed, and reports an older Drizzle as an unmet peer.
+
 ## 0.2.0
 
 The Workers direction (#16, D12 to D18).

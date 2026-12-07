@@ -106,10 +106,10 @@ CREATE TABLE IF NOT EXISTS "d1_migrations"(
   and `Buffer` (ran). With `codecs: nodeSQLiteCodecs` (from `drizzle-orm/node-sqlite/codecs`)
   and `setReadBigInts(true)` on the statements, it returned `true`, `Buffer`, and a number for
   an integer above 2^53, as D1 does (ran). `d1Codecs` gave the same result.
-- **One type for both** (ran, `tsc` 5.9, not the repository's TypeScript 7): a non-generic
-  version of the type below accepted both a `drizzle-orm/d1` and a `drizzle-orm/sqlite-proxy`
-  instance, and `db.transaction` was a type error on it. The generic form with a relations
-  parameter has not been compiled.
+- **One type for both** (ran): the type below accepts a `drizzle-orm/d1` and a
+  `drizzle-orm/sqlite-proxy` instance, with and without relations, types relational queries and
+  mixed batches, and rejects the synchronous `drizzle-orm/node-sqlite` instance; `db.transaction`
+  is a type error on it. `src/sqlite/database.test.ts` holds this.
 
   ```ts
   type AppDatabase<R extends AnyRelations = EmptyRelations> =
@@ -311,8 +311,8 @@ export function isStaleRevision(violation: ConstraintViolation, column: SQLiteCo
 export function changedRows(result: unknown): number
 
 export const MAX_BOUND_PARAMETERS = 100
-/** Rows in chunks whose insert stays within the bound-parameter limit. */
-export function chunkRows<T extends object>(rows: readonly T[], columnsPerRow: number): T[][]
+/** Rows in chunks whose insert stays within the bound-parameter limit (D22). */
+export function chunkRows<T>(rows: readonly T[], parametersPerRow: number, reserved?: number): T[][]
 
 export const MIGRATIONS_TABLE = "d1_migrations"
 /** The order `cf` applies migrations in. */
@@ -658,6 +658,28 @@ What this does not cover: these checks used the HTTP API, not a Worker's D1 bind
 reaching the binding remotely needs a deployed Worker. The binding's `D1_ERROR: ` prefix and
 its batch behaviour are verified on workerd only. The first app deploy on D1 exercises them.
 
+## Stack
+
+The implementation, stacked on this design's pull request (#22). One logical change each:
+
+| # | Pull request |
+|---|---|
+| 1 | `/sqlite`: `AppDatabase`, `ConstraintViolation` and `constraintViolationOf`, `nextRevision`, `isStaleRevision`, `changedRows`, `chunkRows`, `MIGRATIONS_TABLE`, `compareMigrationNames`. `drizzle-orm` as an optional exact peer (D22). The consumer test imports the export from the tarball and holds its built files free of `node:` and `cloudflare:` imports. |
+| 2 | `/sqlite/node`: `nodeDatabase`, `readMigrations`, `applyMigrations`. |
+| 3 | `/sqlite/d1` and `/sqlite/testing`: `d1Database` and `describeDatabaseContract`, run on Node and on workerd in a Vitest project in the Cloudflare pool. |
+| 4 | `openDatabase` with its refusals, the pre-migration copy and `adoptBaseline`; `/testing` with `temporaryDatabase`. |
+| 5 | `app-kit check-migrations`, its rules as functions in `/sqlite`. |
+| 6 | `/sqlite/vitest`: `d1TestMigrations` and `migrationsBefore`. |
+| 7 | `worker.yml`: the apply command's folder and pattern, then `PRAGMA foreign_key_check` (D20). |
+| 8 | The data move through the D1 HTTP API (D21). |
+
+### For the owner
+
+- **The release** that carries the stack is its own pull request, when the owner wants it.
+- **Not verified against real D1:** the remote check's database was deleted, and the approval
+  covered that one database. PR 7's post-apply check and PR 8's script are tested locally only,
+  and their first real run is an app's first D1 deploy.
+
 ## Spikes
 
 Throwaway, outside the repository, kept with the session notes and not committed: a
@@ -670,7 +692,7 @@ detail to redo them.
 
 ## Progress log
 
-Active: none.
+Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #22.
 
 - 2026-12-01: design written from the spikes above, then revised after a fresh-context review
   (more spikes: the `changes()` fresh case, batch failures for every kind, codecs, the subtree
@@ -681,3 +703,5 @@ Active: none.
 - 2026-12-02: rebased on 0.2.0. The remote D1 check ran against a throwaway database, which was
   deleted afterwards; every result matched workerd, and error recognition no longer assumes
   the message starts with `D1_ERROR: `. Next: implementation.
+- 2026-12-02: implementation started, as the stack above. PR 1, `/sqlite`'s core (D22). Next:
+  PR 2, `/sqlite/node`.

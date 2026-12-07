@@ -13,6 +13,7 @@ const config: ViteUserConfigExport = defineConfig({
       "cli/main": "src/cli/main.ts",
       sync: "src/cli/sync.ts",
       "vite-plus": "src/vite-plus.ts",
+      sqlite: "src/sqlite/index.ts",
     },
     platform: "node",
     format: "esm",
