@@ -14,6 +14,7 @@
  * the shared pattern by spreading `fmt.ignorePatterns` too.
  */
 
+import { lazyPlugins, type PluginOption } from "vite-plus"
 import type { OxfmtConfig } from "vite-plus/fmt"
 import type { OxlintConfig } from "vite-plus/lint"
 
@@ -31,4 +32,29 @@ export const lint: OxlintConfig = {
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
   rules: { "vite-plus/prefer-vite-plus-imports": "error" },
   options: { typeAware: true, typeCheck: true },
+}
+
+/** What Vite passes a config function. */
+export interface WorkerConfigEnv {
+  readonly command: "build" | "serve"
+  readonly mode: string
+}
+
+/**
+ * The Cloudflare Vite plugin, kept away from what must not run it.
+ *
+ *   export default defineConfig((env) => ({
+ *     plugins: [react(), ...workerPlugins(env, () => [cloudflare()])],
+ *   }))
+ *
+ * The plugin empties `.cloudflare/output` whenever a config resolves as a
+ * build, and `vp check`, `vp lint`, `vp fmt` and editor tooling load
+ * `vite.config.ts` that way, which would delete the build `deploy:check` and
+ * `deploy:prebuilt` read. Vite+'s `lazyPlugins` skips the factory for those
+ * loads, and runs it for every real dev server, build and preview. Vitest
+ * (`test` mode) and the standalone Node build (`standalone` mode) get none.
+ */
+export function workerPlugins(env: WorkerConfigEnv, plugins: () => PluginOption[]): PluginOption[] {
+  if (env.mode === "test" || env.mode === "standalone") return []
+  return lazyPlugins(plugins) ?? []
 }

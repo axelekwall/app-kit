@@ -813,3 +813,35 @@ Issue #43: pruning took any `<stem>.before-<anything>-<digits><ext>` for a copy,
 - **`preMigrationCopies(path, migrations?)` keeps its one-argument form**, which still lists
   every 13-digit copy, so 0.3.1 stays a patch. With the migrations it lists what pruning sees.
 
+## D31 — The plugin gate and `deploy:check` with deploys off
+
+**Date:** 2026-12-07 · **Status:** accepted-by-default
+
+Issue #44, items 1 and 2.
+
+- **`workerPlugins(env, plugins)` wraps Vite+'s `lazyPlugins`** rather than copying
+  bikestack's gate (`serve`, or `production` mode). `lazyPlugins` skips the factory exactly
+  when Vite+ loads the config for its metadata (`check`, `lint`, `fmt`, the task lookup,
+  editor tooling), which is when the plugin's emptying of `.cloudflare/output` does harm.
+  bikestack's gate also drops the plugin from a build in any mode but `production`, so
+  `cf build --mode staging` would build no Worker and say nothing.
+- **`test` and `standalone` modes get no plugin**, as in bikestack: Vitest's workerd project
+  uses the Vitest plugin, and the standalone Node build replaces the environments the
+  Cloudflare plugin sets up. The mode says this without reading `process.env.VITEST`.
+- **The plugins come as a function**, so `/vite-plus` gains no dependency on
+  `@cloudflare/vite-plugin` and the plugin is not constructed when it is not used.
+- **The test is in the consumer project**, against the built package: a fixture app's
+  `vite.config.ts` gates a stand-in plugin that removes `.cloudflare/output` on a build, as the
+  Cloudflare plugin does, and `vp check` must leave the output while `vp build` does not. The
+  stand-in keeps the Cloudflare plugin and `cf` out of app-kit's dependencies; the real plugin
+  (2.0.0-rc.6) was checked the same way by hand. With vite-plus 1.8.0 a plain `vp run` of a
+  script does not load the config, and `vp check` does, so the test runs `vp check`.
+- **No managed test in the apps.** It would need each app's build inside its own tests. With
+  `deploy:check` now run on every pull request, an app whose config deletes its build fails in
+  CI instead.
+- **`worker.yml` finds the script through `vp run --json`**, matching the task's package to the
+  working directory, so a Vite+ task counts as well as a `package.json` script, and a task of
+  another package in the same workspace does not. A graph it cannot read fails the step rather
+  than reading as "no script".
+- **With deploys on, a missing `deploy:check` still fails** the job, with a message naming it,
+  as `vp run deploy:check` did before.
