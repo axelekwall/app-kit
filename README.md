@@ -35,6 +35,11 @@ the package is [docs/plan.md](docs/plan.md).
 | `@axelekwall/app-kit/testing` | `temporaryDatabase`, a migrated file in a temporary directory | In an app's Node tests |
 | `/runtime`, `/server`, `/auth` | Runtime entry points, middleware, auth | Planned: [docs/plan.md](docs/plan.md#the-package) |
 
+`openDatabase` deletes files. After it migrates a file that holds data, it keeps the newest
+`copiesKept` pre-migration copies beside it (3 by default) and deletes the older ones. It counts
+only the names it writes, `<stem>.before-<migration folder>-<13-digit ms><ext>` for a folder
+among the migrations it was given, so an app's own files beside the database are left alone.
+
 Code moves in once two apps run a copy of it. Domain code and small values such as `LocalDate`
 and `Money` stay in each app.
 

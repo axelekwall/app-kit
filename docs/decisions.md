@@ -795,3 +795,21 @@ Inside D21, for `app-kit d1-data`:
 - **Tested against a local stand-in** for the API, built from Cloudflare's documented import
   and export flows. It has not run against D1; its first run is an app's first move.
 
+## D30 — Which pre-migration copies `openDatabase` prunes
+
+**Date:** 2026-12-07 · **Status:** accepted-by-default
+
+Issue #43: pruning took any `<stem>.before-<anything>-<digits><ext>` for a copy, so an app's own
+`app.before-reset-2.sqlite` sorted as the oldest copy and was deleted first.
+
+- **A copy is a name `copyBeside` writes**: `<stem>.before-<folder>-<13 digits><ext>`, where the
+  folder is one of the migrations `openDatabase` was given. Both pruning and the retry's reuse
+  of an earlier copy go through that match.
+- **The stamp is padded to 13 digits**, so an injected clock that returns a small number still
+  names a copy the match recognises. `Date.now` has 13 digits until the year 2286.
+- **Copies taken before a migration that is no longer shipped are kept**, for example after a
+  squash. They are never pruned; the owner deletes them. Deleting a file the match is unsure of
+  is the failure this fixes.
+- **`preMigrationCopies(path, migrations?)` keeps its one-argument form**, which still lists
+  every 13-digit copy, so 0.3.1 stays a patch. With the migrations it lists what pruning sees.
+

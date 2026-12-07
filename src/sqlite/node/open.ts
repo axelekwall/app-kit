@@ -9,7 +9,8 @@
  *    tables and no `d1_migrations` whose schema is not the baseline's.
  * 2. When migrations are pending, or a file is adopted, and it holds data, it
  *    is first copied beside itself with `VACUUM INTO`. The newest few copies
- *    are kept.
+ *    are kept, and older ones deleted: only copies named as this function
+ *    names them, before one of the migrations it was given.
  * 3. A file built by the migrations before a squash is adopted
  *    (`adoptBaseline`).
  * 4. The pending migrations are applied with foreign keys on, as on D1.
@@ -73,8 +74,13 @@ export interface OpenOptions<R extends AnyRelations = EmptyRelations> {
   readonly migrations: readonly Migration[]
   /** WAL by default; `delete` for SQLite's rollback journal. */
   readonly journalMode?: "wal" | "delete"
+  /**
+   * How many pre-migration copies to keep; older ones are deleted. Only names
+   * this function writes count: `<stem>.before-<migration folder>-<13-digit ms><ext>`,
+   * for a folder in `migrations`.
+   */
   readonly copiesKept?: number
-  /** Milliseconds, for naming the pre-migration copy. */
+  /** Milliseconds since the epoch, for naming the pre-migration copy. */
   readonly now?: () => number
   /** Runs between the inspection and the migration. Tests use it to stage a concurrent open. */
   readonly beforeMigrating?: () => void
@@ -110,7 +116,7 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
     const inspected = inspect(path, known)
     if (!inspected.ok) return inspected
     if (inspected.changes !== null && inspected.holdsData) {
-      backup = copyBeside(path, inspected.changes, options.now ?? Date.now)
+      backup = copyBeside(path, inspected.changes, known, options.now ?? Date.now)
     }
   }
 
@@ -148,7 +154,7 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
     })
     // Only once the migrations are in, so a crash loop on a failing one keeps the copy from before the release.
     if (backup !== null) {
-      pruneCopies(path, options.copiesKept ?? PRE_MIGRATION_COPIES_KEPT)
+      pruneCopies(path, known, options.copiesKept ?? PRE_MIGRATION_COPIES_KEPT)
       if (!existsSync(backup)) backup = null
     }
     file.exec("PRAGMA synchronous = NORMAL")
@@ -298,16 +304,22 @@ function holdsData(file: DatabaseSync): boolean {
  * SQLite's own `VACUUM INTO`, which gives a consistent copy even with a hot
  * WAL. Older copies beyond the kept number are removed afterwards.
  */
-function copyBeside(path: string, migration: string, now: () => number): string {
+function copyBeside(
+  path: string,
+  migration: string,
+  known: readonly Migration[],
+  now: () => number,
+): string {
   const extension = extname(path)
   const stem = basename(path, extension)
-  const folder = migration.split("/")[0] ?? migration
+  const folder = folderOf(migration)
   // An earlier open failed on this migration and rolled it back, so its copy still holds the file.
-  const earlier = preMigrationCopies(path).find((copy) =>
+  const earlier = preMigrationCopies(path, known).find((copy) =>
     basename(copy).startsWith(`${stem}.before-${folder}-`),
   )
   if (earlier !== undefined) return earlier
-  const target = join(dirname(path), `${stem}.before-${folder}-${now()}${extension}`)
+  const stamp = String(now()).padStart(STAMP_DIGITS, "0")
+  const target = join(dirname(path), `${stem}.before-${folder}-${stamp}${extension}`)
   // Written under a name of its own and linked into place once complete: a failed
   // VACUUM INTO can leave a partial file behind, which must not pass for the copy.
   const partial = `${target}.partial-${process.pid}-${randomUUID()}.tmp`
@@ -327,26 +339,41 @@ function copyBeside(path: string, migration: string, now: () => number): string 
   return target
 }
 
-/** The pre-migration copies of `path`, newest first. */
-export function preMigrationCopies(path: string): string[] {
-  const extension = extname(path)
-  const prefix = `${basename(path, extension)}.before-`
-  const pattern = /-(\d+)$/
-  // Only names copyBeside writes: <stem>.before-<folder>-<ms><extension>.
-  return readdirSync(dirname(path))
-    .filter(
-      (name) =>
-        name.startsWith(prefix) &&
-        name.endsWith(extension) &&
-        /^.+-\d+$/.test(name.slice(prefix.length, name.length - extension.length)),
-    )
-    .map((name) => ({ name, stamp: Number(pattern.exec(basename(name, extension))?.[1] ?? 0) }))
-    .toSorted((a, b) => b.stamp - a.stamp)
-    .map((copy) => join(dirname(path), copy.name))
+/** Milliseconds since the epoch have 13 digits until the year 2286. */
+const STAMP_DIGITS = 13
+
+function folderOf(migration: string): string {
+  return migration.split("/")[0] ?? migration
 }
 
-function pruneCopies(path: string, kept: number): void {
-  for (const old of preMigrationCopies(path).slice(kept)) {
+/**
+ * The pre-migration copies of `path`, newest first: only the names
+ * `openDatabase` writes, `<stem>.before-<folder>-<13-digit ms><extension>`.
+ * With `migrations`, only copies taken before one of them, which is what
+ * `openDatabase` prunes, so a file of the app's own with a similar name, such
+ * as `app.before-reset-2.sqlite`, is never counted or deleted.
+ */
+export function preMigrationCopies(path: string, migrations?: readonly Migration[]): string[] {
+  const extension = extname(path)
+  const prefix = `${basename(path, extension)}.before-`
+  const folders =
+    migrations === undefined
+      ? null
+      : new Set(migrations.map((migration) => folderOf(migration.name)))
+  const copies: { name: string; stamp: number }[] = []
+  for (const name of readdirSync(dirname(path))) {
+    if (!name.startsWith(prefix) || !name.endsWith(extension)) continue
+    const middle = /^(.+)-(\d{13})$/.exec(name.slice(prefix.length, name.length - extension.length))
+    if (middle?.[1] === undefined || middle[2] === undefined) continue
+    if (folders !== null && !folders.has(middle[1])) continue
+    copies.push({ name, stamp: Number(middle[2]) })
+  }
+  return copies.toSorted((a, b) => b.stamp - a.stamp).map((copy) => join(dirname(path), copy.name))
+}
+
+/** Deletes the copies of `path` taken before one of `known`, beyond the newest `kept`. */
+function pruneCopies(path: string, known: readonly Migration[], kept: number): void {
+  for (const old of preMigrationCopies(path, known).slice(kept)) {
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${old}${suffix}`, { force: true })
   }
 }

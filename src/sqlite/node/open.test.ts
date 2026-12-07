@@ -51,6 +51,9 @@ function query(statement: string) {
 
 const bytes = () => readFileSync(path)
 
+/** A millisecond timestamp, as `Date.now` gives one. */
+const at = (offset: number) => 1_765_000_000_000 + offset
+
 describe("a fresh file", () => {
   test("is created and brought up to the migrations, with no copy", () => {
     const opened = openAndClose([NOTE_INDEX, NOTE])
@@ -100,9 +103,11 @@ describe("pending migrations", () => {
   test("are applied after a VACUUM INTO copy when the file holds data", () => {
     openAndClose([NOTE])
     run("INSERT INTO note VALUES ('n1', 'kept')")
-    const opened = openAndClose([NOTE, NOTE_INDEX], { now: () => 1000 })
+    const opened = openAndClose([NOTE, NOTE_INDEX], { now: () => at(1000) })
 
-    expect(opened.backup).toBe(join(directory, "app.before-20260101000002_note_index-1000.sqlite"))
+    expect(opened.backup).toBe(
+      join(directory, `app.before-20260101000002_note_index-${at(1000)}.sqlite`),
+    )
     const copy = new DatabaseSync(opened.backup ?? "", { readOnly: true })
     expect(copy.prepare("SELECT body FROM note").all()).toEqual([{ body: "kept" }])
     expect(copy.prepare("SELECT 1 FROM sqlite_master WHERE name = 'note_body'").get()).toBe(
@@ -147,16 +152,34 @@ openDatabase(${JSON.stringify(path)}, { migrations: ${JSON.stringify([NOTE, NOTE
     }))
     openAndClose([NOTE])
     run("INSERT INTO note VALUES ('n1', 'kept')")
-    // The owner's own file with a similar name is not a copy, and is never pruned.
-    writeFileSync(join(directory, "app.before-upgrade.sqlite"), "mine")
+    // The app's own files with similar names are not copies, and are never pruned: a reset
+    // command's backup, a copy named before 13-digit stamps, and one before an unknown folder.
+    const own = [
+      "app.before-upgrade.sqlite",
+      "app.before-reset-2.sqlite",
+      "app.before-0005_x-2.sqlite",
+      `app.before-20250101000000_gone-${at(-1)}.sqlite`,
+    ]
+    for (const name of own) writeFileSync(join(directory, name), "mine")
     for (let count = 1; count <= steps.length; count++) {
-      openAndClose([NOTE, ...steps.slice(0, count)], { now: () => count, copiesKept: 2 })
+      openAndClose([NOTE, ...steps.slice(0, count)], { now: () => at(count), copiesKept: 2 })
     }
-    expect(preMigrationCopies(path).map((copy) => copy.replace(`${directory}/`, ""))).toEqual([
-      "app.before-20260101000104_step-5.sqlite",
-      "app.before-20260101000103_step-4.sqlite",
+    const names = (copies: string[]) => copies.map((copy) => copy.replace(`${directory}/`, ""))
+    expect(names(preMigrationCopies(path, [NOTE, ...steps]))).toEqual([
+      `app.before-20260101000104_step-${at(5)}.sqlite`,
+      `app.before-20260101000103_step-${at(4)}.sqlite`,
     ])
-    expect(existsSync(join(directory, "app.before-upgrade.sqlite"))).toBe(true)
+    for (const name of own) expect(readFileSync(join(directory, name), "utf8")).toBe("mine")
+    // Without the migrations, any folder with a 13-digit stamp counts.
+    expect(names(preMigrationCopies(path))).toContain(own[3])
+  })
+
+  test("are named with a 13-digit stamp, so a short clock still names a copy", () => {
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'kept')")
+    expect(openAndClose([NOTE, NOTE_INDEX], { now: () => 5 }).backup).toBe(
+      join(directory, "app.before-20260101000002_note_index-0000000000005.sqlite"),
+    )
   })
 })
 
@@ -174,12 +197,12 @@ describe("a migration that keeps failing", () => {
           create: true,
           migrations: [NOTE, failing],
           copiesKept: 1,
-          now: () => attempt,
+          now: () => at(attempt),
         }),
       ).toThrow("no such table: missing")
     }
     expect(preMigrationCopies(path).map((copy) => copy.replace(`${directory}/`, ""))).toEqual([
-      "app.before-20260101000005_failing-1.sqlite",
+      `app.before-20260101000005_failing-${at(1)}.sqlite`,
     ])
   })
 
@@ -275,10 +298,10 @@ describe("a file built by the migrations before a squash", () => {
 
   test("is adopted onto the baseline, copied first, and then migrated", () => {
     run(OLD_HISTORY)
-    const opened = openAndClose([NOTE_INDEX, NOTE_BASELINE], { now: () => 7 })
+    const opened = openAndClose([NOTE_INDEX, NOTE_BASELINE], { now: () => at(7) })
     expect(opened.adopted).toBe(NOTE_BASELINE.name)
     expect(opened.applied).toEqual([NOTE_INDEX.name])
-    expect(opened.backup).toBe(join(directory, "app.before-20260101000001_note-7.sqlite"))
+    expect(opened.backup).toBe(join(directory, `app.before-20260101000001_note-${at(7)}.sqlite`))
     expect(query("SELECT name FROM d1_migrations ORDER BY id").map((row) => row.name)).toEqual([
       NOTE_BASELINE.name,
       NOTE_INDEX.name,
@@ -289,7 +312,7 @@ describe("a file built by the migrations before a squash", () => {
 
   test("is copied before adoption even when nothing else is pending", () => {
     run(OLD_HISTORY)
-    const opened = openAndClose([NOTE_BASELINE], { now: () => 8 })
+    const opened = openAndClose([NOTE_BASELINE], { now: () => at(8) })
     expect(opened.adopted).toBe(NOTE_BASELINE.name)
     expect(opened.applied).toEqual([])
     expect(opened.backup).not.toBeNull()
