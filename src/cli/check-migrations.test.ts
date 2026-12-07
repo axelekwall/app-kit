@@ -85,6 +85,61 @@ describe("app-kit check-migrations", () => {
     expect(checkMigrations("--base", "main", "--squash").code).toBe(0)
   })
 
+  test("holds Drizzle Kit 0.x's flat files on the base as history", async () => {
+    await rm(join(app, "migrations"), { recursive: true })
+    await mkdir(join(app, "migrations/meta"), { recursive: true })
+    await writeFile(
+      join(app, "migrations/0000_init.sql"),
+      "CREATE TABLE note (id text PRIMARY KEY);",
+    )
+    await writeFile(join(app, "migrations/0001_body.sql"), "ALTER TABLE note ADD body text;")
+    await writeFile(join(app, "migrations/meta/_journal.json"), "{}")
+    git("add", "-A")
+    git("commit", "-q", "-m", "flat")
+
+    // Editing one: the layout refuses the flat files, and the history the change.
+    await writeFile(join(app, "migrations/0001_body.sql"), "ALTER TABLE note ADD text text;")
+    const edited = checkMigrations("--base", "main")
+    expect(edited.stderr).toContain("0001_body.sql: 0001_body.sql is on the base and changed here")
+    expect(edited.code).toBe(1)
+
+    // Squashing them into the 1.0 layout.
+    await rm(join(app, "migrations"), { recursive: true })
+    await addMigration(
+      "20261203000000_baseline",
+      "CREATE TABLE note (id text PRIMARY KEY, body text);",
+    )
+    const squashed = checkMigrations("--base", "main")
+    expect(squashed.stderr).toContain("0000_init.sql is on the base and removed here")
+    expect(squashed.stderr).toContain("0001_body.sql is on the base and removed here")
+    expect(squashed.code).toBe(1)
+    expect(checkMigrations("--base", "main", "--squash").code).toBe(0)
+  })
+
+  test("holds a folder that moved since the base as history", async () => {
+    // Another folder of migrations that stays, such as a fixture, is not the moved one.
+    await mkdir(join(app, "tests/fixtures/migrations/1_fixture"), { recursive: true })
+    await writeFile(join(app, "tests/fixtures/migrations/1_fixture/migration.sql"), "SELECT 1;")
+    git("mv", "service/migrations", "service/db")
+    git("add", "-A")
+    git("commit", "-q", "-m", "migrations in db/")
+
+    // A move alone keeps every name and its SQL.
+    git("mv", "service/db", "service/migrations")
+    expect(checkMigrations("--base", "main").code).toBe(0)
+
+    // A move that squashes is a squash.
+    await rm(join(app, "migrations"), { recursive: true })
+    await addMigration("20261203000000_baseline", "CREATE TABLE note (id text PRIMARY KEY);")
+    const squashed = checkMigrations("--base", "main")
+    expect(squashed.stderr).toContain(
+      "20261201000000_init/migration.sql is on the base and removed here",
+    )
+    expect(squashed.stderr).not.toContain("1_fixture")
+    expect(squashed.code).toBe(1)
+    expect(checkMigrations("--base", "main", "--squash").code).toBe(0)
+  })
+
   test("refuses an unknown base, and a missing folder, with a message", async () => {
     const unknown = checkMigrations("--base", "origin/nowhere")
     expect(unknown.code).toBe(1)

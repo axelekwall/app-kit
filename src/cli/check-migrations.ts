@@ -112,12 +112,22 @@ export function checkMigrations(
     ...head.flatMap(checkStatements),
     ...(options.base === undefined
       ? []
-      : checkHistory(baseMigrations(app, options.base, relative(realpathSync(app), folder)), head, {
-          squash: options.squash,
-        })),
+      : checkHistory(
+          baseMigrations(app, options.base, relative(realpathSync(app), folder)),
+          // Flat files too, which the layout refuses, so an edited one reads as changed.
+          [...head, ...flatMigrations(folder, entries)],
+          { squash: options.squash },
+        )),
     ...replay(head, rows),
   ]
   return { migrations: head.length, problems }
+}
+
+/** Drizzle Kit 0.x's `<dir>/<name>.sql` files, as the history names them. */
+function flatMigrations(folder: string, entries: readonly FolderEntry[]): Migration[] {
+  return entries
+    .filter((entry) => entry.files === null && entry.name.endsWith(".sql"))
+    .map((entry) => ({ name: entry.name, sql: readFileSync(join(folder, entry.name), "utf8") }))
 }
 
 function readRows(path: string): string {
@@ -137,7 +147,16 @@ function replay(head: readonly Migration[], rows: string | undefined): Migration
   }
 }
 
-/** The migrations at `ref`, read through git from the app's directory. */
+/**
+ * The migrations at `ref`, read through git from the app's directory: each
+ * `<dir>/<folder>/migration.sql`, and each flat `<dir>/<name>.sql` that
+ * Drizzle Kit 0.x wrote, so squashing those away needs `--squash` too.
+ *
+ * When `dir` holds none at `ref`, the folder may have moved here in this
+ * branch: then the migrations of every folder at `ref` that holds them
+ * (`<folder>/*\/migration.sql`, or Kit 0.x's `<folder>/meta/_journal.json`)
+ * and is gone from the app now count instead.
+ */
 function baseMigrations(app: string, ref: string, dir: string): Migration[] {
   const git = (...args: string[]) =>
     execFileSync("git", args, {
@@ -154,21 +173,42 @@ function baseMigrations(app: string, ref: string, dir: string): Migration[] {
   }
   // git takes and prints paths relative to the app's directory.
   const folder = dir.replaceAll("\\", "/")
-  const prefix = `${folder}/`
-  let listed: string
-  try {
-    listed = git("ls-tree", "-r", "--name-only", ref, "--", folder)
-  } catch (error) {
-    // A folder outside the repository, for one.
-    throw new CheckMigrationsRefusal(`cannot read ${dir} at ${ref}: ${firstLine(error)}`)
+  const list = (path: string) => {
+    try {
+      return git("ls-tree", "-r", "--name-only", ref, "--", path).split("\n").filter(Boolean)
+    } catch (error) {
+      // A folder outside the repository, for one.
+      throw new CheckMigrationsRefusal(`cannot read ${dir} at ${ref}: ${firstLine(error)}`)
+    }
   }
-  return listed
-    .split("\n")
-    .filter(
-      (path) =>
-        /^[^/]+\/migration\.sql$/.test(path.slice(prefix.length)) && path.startsWith(prefix),
-    )
-    .map((path) => ({ name: path.slice(prefix.length), sql: git("show", `${ref}:./${path}`) }))
+  const read = (paths: readonly string[], prefix: string) =>
+    paths.map((path) => ({ name: path.slice(prefix.length), sql: git("show", `${ref}:./${path}`) }))
+
+  const own = migrationFiles(list(folder), folder)
+  if (own.length > 0) return read(own, `${folder}/`)
+  return movedFolders(list("."), folder)
+    .filter((moved) => !existsSync(join(app, moved)))
+    .flatMap((moved) => read(migrationFiles(list(moved), moved), `${moved}/`))
+}
+
+/** The paths under `folder` that hold a migration, in either Drizzle Kit layout. */
+function migrationFiles(paths: readonly string[], folder: string): string[] {
+  const prefix = `${folder}/`
+  return paths.filter(
+    (path) =>
+      path.startsWith(prefix) &&
+      /^(?:[^/]+\/migration\.sql|[^/]+\.sql)$/.test(path.slice(prefix.length)),
+  )
+}
+
+/** The folders other than `folder` that hold migrations, among the app's paths. */
+function movedFolders(paths: readonly string[], folder: string): string[] {
+  const folders = new Set<string>()
+  for (const path of paths) {
+    const match = /^(.+)\/(?:[^/]+\/migration\.sql|meta\/_journal\.json)$/.exec(path)
+    if (match?.[1] !== undefined && match[1] !== folder) folders.add(match[1])
+  }
+  return [...folders]
 }
 
 function firstLine(error: unknown): string {
