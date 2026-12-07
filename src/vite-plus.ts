@@ -32,3 +32,29 @@ export const lint: OxlintConfig = {
   rules: { "vite-plus/prefer-vite-plus-imports": "error" },
   options: { typeAware: true, typeCheck: true },
 }
+
+/** What Vite passes a config function: `vp dev` serves, `vp build` and every other tool build. */
+export interface WorkerConfigEnv {
+  readonly command: "build" | "serve"
+  readonly mode: string
+}
+
+/**
+ * The Cloudflare Vite plugin, only where it belongs: `vp dev` and `cf dev`
+ * (serve), and the Worker build (`vp build`, in production mode).
+ *
+ *   export default defineConfig((env) => ({
+ *     plugins: [react(), ...workerPlugins(env, () => [cloudflare()])],
+ *   }))
+ *
+ * The plugin empties `.cloudflare/output` whenever a config resolves as a
+ * build. `vp check`, Oxlint and Oxfmt load `vite.config.ts` that way too, in
+ * development mode, so with the plugin always on they delete the build that
+ * `deploy:check` and `deploy:prebuilt` read. Vitest serves in `test` mode and
+ * gets no plugin, and neither does a build in any other mode, such as a
+ * standalone Node build (`vp build --mode standalone`).
+ */
+export function workerPlugins<P>(env: WorkerConfigEnv, plugins: () => readonly P[]): P[] {
+  const worker = env.mode === "production" || (env.command === "serve" && env.mode !== "test")
+  return worker ? [...plugins()] : []
+}

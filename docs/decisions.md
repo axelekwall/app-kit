@@ -813,3 +813,27 @@ Issue #43: pruning took any `<stem>.before-<anything>-<digits><ext>` for a copy,
 - **`preMigrationCopies(path, migrations?)` keeps its one-argument form**, which still lists
   every 13-digit copy, so 0.3.1 stays a patch. With the migrations it lists what pruning sees.
 
+## D31 — The plugin gate and `deploy:check` with deploys off
+
+**Date:** 2026-12-07 · **Status:** accepted-by-default
+
+Issue #44, items 1 and 2.
+
+- **`workerPlugins(env, plugins)` takes the plugins as a function** rather than importing
+  `@cloudflare/vite-plugin`, so `/vite-plus` gains no peer dependency and the plugin is not
+  even constructed when the gate is shut. It returns the plugins for `serve` outside `test`
+  mode, and for any command in `production` mode; Vitest (`test` mode), the tools (a build in
+  `development` mode) and other build modes such as `standalone` get none. bikestack's gate
+  reads `process.env.VITEST`; the mode says the same without reading the environment.
+- **The test is in the consumer project**, against the built package: a fixture app's
+  `vite.config.ts` gates a stand-in plugin that removes `.cloudflare/output` on a build, as the
+  Cloudflare plugin does, and `vp check` must leave the output while `vp build` does not. The
+  stand-in keeps the Cloudflare plugin and `cf` out of app-kit's dependencies. With vite-plus
+  1.8.0, a plain `vp run` of a script did not empty the output in a reproduction with the real
+  plugin (2.0.0-rc.6), and `vp check` did, so the test runs `vp check`.
+- **`worker.yml` finds the script through `vp run --json`**, matching the task's package to the
+  working directory, so a Vite+ task counts as well as a `package.json` script, and a task of
+  another package in the same workspace does not.
+- **With deploys on, a missing `deploy:check` still fails** the job, with a message naming it,
+  as `vp run deploy:check` did before.
+

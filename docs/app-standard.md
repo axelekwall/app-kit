@@ -286,11 +286,19 @@ app's scripts:
 | Script | Runs | When |
 |---|---|---|
 | `verify:full` | `vp check`, the tests and the build | Every run |
-| `deploy:check` | `cf deploy --prebuilt --dry-run` on that build | Every run |
+| `deploy:check` | `cf deploy --prebuilt --dry-run` on that build. It needs no credentials | Every run, deploys on or off; required with deploys on |
 | `migrate:remote` | `cf d1 migrations apply <database> --dir migrations --pattern 'migrations/*/migration.sql'` ([Database](#database)) | Pushes to `main` |
 | `migrate:check` | `app-kit check-foreign-keys <database>`, the same database: fails on a broken reference the migrations left | Pushes to `main`, after the migrations |
 | `deploy:prebuilt` | `cf deploy --prebuilt` of the checked build | Pushes to `main`, after the migrations |
 
+- **The Cloudflare Vite plugin only for dev and the Worker build.** It empties
+  `.cloudflare/output` whenever a config resolves as a build, and `vp check`, Oxlint and Oxfmt
+  load `vite.config.ts` that way, so an app adds it through `workerPlugins(env, () =>
+  [cloudflare()])` from `@axelekwall/app-kit/vite-plus`: for `vp dev` and `cf dev`, and for
+  `vp build` in production mode. Otherwise a check after the build deletes what `deploy:check`
+  and `deploy:prebuilt` read.
+- **`deploy:check` before any setup.** The dry run needs no token and no account, so an app
+  holding deploys off still has its Worker build checked on every pull request.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (migrations and deploys), and `CLOUDFLARE_ACCOUNT_ID` when
   the token reaches more than one account, as repository secrets. Values the app's `cloudflare.config.ts` reads, such as a database id or a
   domain, come from repository variables through `app-kit.json`'s `ci.variables`.

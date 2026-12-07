@@ -3,7 +3,8 @@
 # a repository with two apps calls it twice, with two working directories.
 #
 #   verify   `vp run verify:full`, the gate the app runs locally, then
-#            `vp run deploy:check`, a deploy dry run of the build it made. On a
+#            `vp run deploy:check`, a deploy dry run of the build it made,
+#            whenever the app has that script (required with deploy on). On a
 #            push to main, `vp run migrate:remote` applies the D1 migrations,
 #            `vp run migrate:check` fails the job on a broken reference they
 #            left, and `vp run deploy:prebuilt` deploys that same build.
@@ -29,7 +30,7 @@ on:
         type: string
         default: "."
       deploy:
-        description: Whether a push to main applies migrations and deploys. Off runs the gate and the dry run only.
+        description: Whether a push to main applies migrations and deploys. Off runs the gate, and the dry run when the app has deploy:check.
         type: boolean
         default: true
       image:
@@ -65,6 +66,20 @@ permissions:
 
 env:
   CF_SEND_TELEMETRY: "false"
+  # Exits 0 when the package in the working directory has the task named in
+  # argv[1], reading `vp run --json` on stdin: package.json scripts and Vite+
+  # tasks alike.
+  HAS_TASK: |
+    import { realpathSync } from "node:fs"
+    import { relative } from "node:path"
+    let input = ""
+    for await (const chunk of process.stdin) input += chunk
+    const graph = JSON.parse(input)
+    const here = relative(realpathSync(graph.workspaceRoot), realpathSync(".")) || "."
+    const found = Object.values(graph.tasks ?? {}).some(
+      (task) => task.name === process.argv[1] && task.package === here,
+    )
+    process.exit(found ? 0 : 1)
 
 jobs:
   verify:
@@ -121,8 +136,20 @@ jobs:
           APP_KIT_MIGRATIONS_SQUASH: ${{ contains(github.event.pull_request.labels.*.name, 'squash-migrations') && '1' || '' }}
 
       # The build verify:full made, checked by Cloudflare without uploading it.
-      - if: inputs.deploy
-        run: vp run deploy:check
+      # It needs no credentials, so it runs whenever the app has the script,
+      # deploys on or off; with deploys on, the script is required.
+      - name: Check the Worker build
+        env:
+          DEPLOY: ${{ inputs.deploy }}
+        run: |
+          if vp run --json | node --input-type=module -e "$HAS_TASK" deploy:check; then
+            vp run deploy:check
+          elif [ "$DEPLOY" = true ]; then
+            echo "::error::deploy is on, and the app has no deploy:check script"
+            exit 1
+          else
+            echo "No deploy:check script: the Worker build is not checked."
+          fi
 
       # Migrations first: they only add to the schema the running Worker uses
       # (the app standard), so the old Worker keeps working until the deploy.
