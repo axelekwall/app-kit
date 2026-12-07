@@ -6,7 +6,7 @@ besides bumping the version and running the install and `kit:sync`.
 
 ## Unreleased
 
-Fixes found by the apps' moves to 0.3.0 (#43 to #48). Its plan is `docs/plans/v0.3.1.md`.
+Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0.3.1.md`.
 
 - **`openDatabase` prunes only its own copies** (#43, D30): `<stem>.before-<migration
   folder>-<13-digit ms><ext>`, for a folder among the migrations it was given. An app's own
@@ -16,6 +16,8 @@ Fixes found by the apps' moves to 0.3.0 (#43 to #48). Its plan is `docs/plans/v0
 ### Upgrade
 
 - An app that passes `copiesKept: Number.MAX_SAFE_INTEGER` to keep its own files can drop it.
+- After a squash, the copies taken before the old migrations are no longer pruned. Delete them
+  by hand once they are not needed.
 
 ## 0.3.0
 

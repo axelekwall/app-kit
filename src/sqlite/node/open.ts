@@ -314,11 +314,12 @@ function copyBeside(
   const stem = basename(path, extension)
   const folder = folderOf(migration)
   // An earlier open failed on this migration and rolled it back, so its copy still holds the file.
-  const earlier = preMigrationCopies(path, known).find((copy) =>
-    basename(copy).startsWith(`${stem}.before-${folder}-`),
+  const earlier = preMigrationCopies(path, known).find(
+    (copy) => copyName(basename(copy), `${stem}.before-`, extension)?.folder === folder,
   )
   if (earlier !== undefined) return earlier
-  const stamp = String(now()).padStart(STAMP_DIGITS, "0")
+  // Clamped, so an injected clock below zero still names a copy the match recognises.
+  const stamp = String(Math.max(0, Math.trunc(now()))).padStart(STAMP_DIGITS, "0")
   const target = join(dirname(path), `${stem}.before-${folder}-${stamp}${extension}`)
   // Written under a name of its own and linked into place once complete: a failed
   // VACUUM INTO can leave a partial file behind, which must not pass for the copy.
@@ -362,13 +363,23 @@ export function preMigrationCopies(path: string, migrations?: readonly Migration
       : new Set(migrations.map((migration) => folderOf(migration.name)))
   const copies: { name: string; stamp: number }[] = []
   for (const name of readdirSync(dirname(path))) {
-    if (!name.startsWith(prefix) || !name.endsWith(extension)) continue
-    const middle = /^(.+)-(\d{13})$/.exec(name.slice(prefix.length, name.length - extension.length))
-    if (middle?.[1] === undefined || middle[2] === undefined) continue
-    if (folders !== null && !folders.has(middle[1])) continue
-    copies.push({ name, stamp: Number(middle[2]) })
+    const copy = copyName(name, prefix, extension)
+    if (copy === null || (folders !== null && !folders.has(copy.folder))) continue
+    copies.push({ name, stamp: copy.stamp })
   }
   return copies.toSorted((a, b) => b.stamp - a.stamp).map((copy) => join(dirname(path), copy.name))
+}
+
+/** The folder and stamp of a name `copyBeside` writes, or null for any other name. */
+function copyName(
+  name: string,
+  prefix: string,
+  extension: string,
+): { folder: string; stamp: number } | null {
+  if (!name.startsWith(prefix) || !name.endsWith(extension)) return null
+  const match = /^(.+)-(\d{13})$/.exec(name.slice(prefix.length, name.length - extension.length))
+  if (match?.[1] === undefined || match[2] === undefined) return null
+  return { folder: match[1], stamp: Number(match[2]) }
 }
 
 /** Deletes the copies of `path` taken before one of `known`, beyond the newest `kept`. */

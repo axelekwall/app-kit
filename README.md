@@ -39,6 +39,8 @@ the package is [docs/plan.md](docs/plan.md).
 `copiesKept` pre-migration copies beside it (3 by default) and deletes the older ones. It counts
 only the names it writes, `<stem>.before-<migration folder>-<13-digit ms><ext>` for a folder
 among the migrations it was given, so an app's own files beside the database are left alone.
+Copies taken before a migration the app no longer ships, such as those from before a squash,
+are never pruned: the owner deletes them.
 
 Code moves in once two apps run a copy of it. Domain code and small values such as `LocalDate`
 and `Money` stay in each app.

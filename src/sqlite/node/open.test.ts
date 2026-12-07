@@ -180,6 +180,15 @@ openDatabase(${JSON.stringify(path)}, { migrations: ${JSON.stringify([NOTE, NOTE
     expect(openAndClose([NOTE, NOTE_INDEX], { now: () => 5 }).backup).toBe(
       join(directory, "app.before-20260101000002_note_index-0000000000005.sqlite"),
     )
+    expect(preMigrationCopies(path, [NOTE_INDEX])).toHaveLength(1)
+  })
+
+  test("are named with a 13-digit stamp from a clock below zero", () => {
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'kept')")
+    expect(openAndClose([NOTE, NOTE_INDEX], { now: () => -5 }).backup).toBe(
+      join(directory, "app.before-20260101000002_note_index-0000000000000.sqlite"),
+    )
   })
 })
 
