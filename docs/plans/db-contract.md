@@ -738,3 +738,6 @@ Active: none. The stack (#30 to #38) is handed over to the owner for review.
 - 2026-12-02: PR 8, `app-kit d1-data push|pull` (D29), the data move through the D1 HTTP API.
   Tested against a local stand-in for the API only. Next: the owner reviews and merges the
   stack; the release is its own pull request.
+- 2026-12-07: the stack (#22, #30 to #38) merged. The 0.3.0 release pull request: the version
+  bump and the Unreleased section renamed. Nothing has run against a real D1 database yet; the
+  first app to adopt 0.3.0 exercises `d1-data` and `check-foreign-keys` for real.
