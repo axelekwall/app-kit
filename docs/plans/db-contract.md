@@ -534,8 +534,8 @@ Rule 5 needs rows to exist. The check inserts one generated row per table, in de
 order, from the table's columns and types. A table whose `CHECK` constraints refuse the
 generated values is reported as untestable, not silently skipped. An app can supply its own
 row for such a table, as SQL in a file the check reads, to make it testable (D20). Rule 6 needs git
-history in CI (`fetch-depth: 0`, or a fetch of the base). Without `--base`, the other rules
-still run.
+history in CI: `worker.yml` checks out two commits deep and passes the merge commit's first
+parent as the base (D28). Without `--base`, the other rules still run.
 
 ## Adopting an existing database
 
@@ -731,3 +731,7 @@ Active: Claude Code (claude-opus-5-5), on the owner's Mac, in the worktree of #2
   `migrationsBefore` in `/sqlite`. The workerd project applies the fixture folder with the
   plugin and holds `d1_migrations` equal to the Node applier's. Next: PR 7, the post-apply
   check in `worker.yml`.
+- 2026-12-02: PR 7, the migration checks in CI (D28): `app-kit check-foreign-keys` as each
+  app's `migrate:check` after `migrate:remote`, and the history check against `HEAD^1` on pull
+  requests through the app's own `verify`. Tested locally only against D1's recorded output.
+  Next: PR 8, the data move.

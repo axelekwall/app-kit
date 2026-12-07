@@ -25,10 +25,18 @@ The database contract (#17, D19 to D27). Its plan is `docs/plans/db-contract.md`
   check. It refuses a layout `cf` would not apply, two migrations with one timestamp,
   `PRAGMA foreign_keys`, transaction statements, and statements over 100 KB. It replays the
   migrations with a row in every table and refuses one that deletes rows or clears references
-  through a foreign key action in a table it does not name, breaks a reference or fails. With `--base`, it refuses a changed, removed or out-of-order
-  migration; `--squash` allows the squash itself. The rules are functions in `/sqlite`
-  (`checkLayout`, `checkStatements`, `checkHistory`, `splitStatements`) and `/sqlite/node`
-  (`replayMigrations`) (D26).
+  through a foreign key action in a table it does not name, breaks a reference or fails. With
+  `--base`, it refuses a changed, removed or out-of-order migration; `--squash` allows the
+  squash itself. The rules are functions in `/sqlite` (`checkLayout`, `checkStatements`,
+  `checkHistory`, `splitStatements`) and `/sqlite/node` (`replayMigrations`) (D26). Without
+  `--base`, it takes `APP_KIT_MIGRATIONS_BASE` and `APP_KIT_MIGRATIONS_SQUASH`, which
+  `worker.yml` sets on a pull request (D28).
+- **`app-kit check-foreign-keys <database>`**: `PRAGMA foreign_key_check` on a D1 database
+  through `cf d1 query`, failing on any row and on any answer it cannot read (D28).
+- **`worker.yml`** checks out two commits deep and, on a pull request, gives the app's
+  `verify:full` the base to hold the migration history to; the label `squash-migrations` allows
+  the squash. On a push to `main`, it runs `vp run migrate:check` after `migrate:remote` and
+  before the deploy (D28).
 - **`@axelekwall/app-kit/sqlite/vitest`**: `d1TestMigrations`, the migrations for a workerd
   test's Miniflare binding, read as `cf` reads Drizzle Kit's folders and refusing an empty list.
   `@cloudflare/vitest-plugin` `1.10.0` is an optional exact peer dependency. `/sqlite` gains
@@ -43,7 +51,14 @@ The database contract (#17, D19 to D27). Its plan is `docs/plans/db-contract.md`
 
 ### Upgrade
 
-- An app on the migration standard runs `app-kit check-migrations` in `verify` (D26).
+- An app on the migration standard runs `app-kit check-migrations` in `verify` (D26). In CI it
+  is then held to the pull request's base with no change to the app's workflow (D28). Do not
+  pass `--base` in the script: CI fetches only the merge commit and its parents.
+- **Every app that deploys adds `migrate:check`**: `app-kit check-foreign-keys <database>`,
+  naming the database its `migrate:remote` applies to. `worker.yml` runs it on every push to
+  `main` that deploys, and the job fails without it.
+- `migrate:remote` applies the Kit 1.0 layout: `cf d1 migrations apply <database> --dir
+  migrations --pattern 'migrations/*/migration.sql'` (the app standard's Build and CI table).
 - An app that runs `describeDatabaseContract` adds `server: { deps: { inline:
   ["@axelekwall/app-kit"] } }` to the `test` block of `vite.config.ts`, so the suite and its
   tests share one Vitest (D24).
