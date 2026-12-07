@@ -13,9 +13,9 @@ Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0
   file with a similar name, such as `app.before-reset-2.sqlite`, is no longer deleted.
   `preMigrationCopies` takes the migrations as an optional second argument.
 - **`workerPlugins(env, plugins)`** in `@axelekwall/app-kit/vite-plus` (#44, D31): the
-  Cloudflare Vite plugin only for `vp dev`, `cf dev` and the production build. The plugin
-  empties `.cloudflare/output` whenever a config resolves as a build, which `vp check`, Oxlint
-  and Oxfmt do, so the build `deploy:check` reads could be gone.
+  Cloudflare Vite plugin through Vite+'s `lazyPlugins`, and not in `test` or `standalone` mode.
+  The plugin empties `.cloudflare/output` whenever a config resolves as a build, which `vp
+  check`, `vp lint` and `vp fmt` do, so the build `deploy:check` reads could be gone.
 - **`worker.yml` runs `deploy:check` whenever the app has it** (#44, D31), with deploys on or
   off. The dry run needs no credentials. With deploys on, a missing script still fails the job.
 
@@ -26,7 +26,8 @@ Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0
   by hand once they are not needed.
 - **An app with the Cloudflare Vite plugin** adds it through the gate, with `vite.config.ts` as
   a config function: `defineConfig((env) => ({ plugins: [...workerPlugins(env, () =>
-  [cloudflare()])] }))`. An app with a gate of its own can keep it.
+  [cloudflare()])] }))`. An app with a gate of its own can keep it, but one that allows only
+  `production` builds no Worker in another mode, such as `cf build --mode staging`.
 - **An app with deploys off and a `deploy:check` script** now has it run on every pull request,
   so its `verify:full` must build the Worker first. An app without the script is unchanged.
 

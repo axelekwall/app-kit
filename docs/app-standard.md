@@ -291,12 +291,14 @@ app's scripts:
 | `migrate:check` | `app-kit check-foreign-keys <database>`, the same database: fails on a broken reference the migrations left | Pushes to `main`, after the migrations |
 | `deploy:prebuilt` | `cf deploy --prebuilt` of the checked build | Pushes to `main`, after the migrations |
 
-- **The Cloudflare Vite plugin only for dev and the Worker build.** It empties
-  `.cloudflare/output` whenever a config resolves as a build, and `vp check`, Oxlint and Oxfmt
-  load `vite.config.ts` that way, so an app adds it through `workerPlugins(env, () =>
-  [cloudflare()])` from `@axelekwall/app-kit/vite-plus`: for `vp dev` and `cf dev`, and for
-  `vp build` in production mode. Otherwise a check after the build deletes what `deploy:check`
-  and `deploy:prebuilt` read.
+- **The Cloudflare Vite plugin through `workerPlugins`.** The plugin empties
+  `.cloudflare/output` whenever a config resolves as a build, and `vp check`, `vp lint`,
+  `vp fmt` and editor tooling load `vite.config.ts` that way. An app adds it as
+  `workerPlugins(env, () => [cloudflare()])` from `@axelekwall/app-kit/vite-plus`, which
+  wraps it in Vite+'s `lazyPlugins`: the plugin runs for `vp dev`, `cf dev`, `vp build`,
+  `cf build` and `vp preview`, in any mode but `test` (Vitest) and `standalone` (the Node
+  build), and never for those loads. Otherwise a check after the build deletes what
+  `deploy:check` and `deploy:prebuilt` read.
 - **`deploy:check` before any setup.** The dry run needs no token and no account, so an app
   holding deploys off still has its Worker build checked on every pull request.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (migrations and deploys), and `CLOUDFLARE_ACCOUNT_ID` when

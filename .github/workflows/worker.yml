@@ -67,14 +67,20 @@ permissions:
 env:
   CF_SEND_TELEMETRY: "false"
   # Exits 0 when the package in the working directory has the task named in
-  # argv[1], reading `vp run --json` on stdin: package.json scripts and Vite+
-  # tasks alike.
+  # argv[1], 1 when it has not, and 2 when stdin is not `vp run --json`'s
+  # graph. package.json scripts and Vite+ tasks alike.
   HAS_TASK: |
     import { realpathSync } from "node:fs"
     import { relative } from "node:path"
     let input = ""
     for await (const chunk of process.stdin) input += chunk
-    const graph = JSON.parse(input)
+    let graph
+    try {
+      graph = JSON.parse(input)
+    } catch {
+      process.exit(2)
+    }
+    if (typeof graph?.workspaceRoot !== "string" || typeof graph.tasks !== "object") process.exit(2)
     const here = relative(realpathSync(graph.workspaceRoot), realpathSync(".")) || "."
     const found = Object.values(graph.tasks ?? {}).some(
       (task) => task.name === process.argv[1] && task.package === here,
@@ -142,8 +148,14 @@ jobs:
         env:
           DEPLOY: ${{ inputs.deploy }}
         run: |
-          if vp run --json | node --input-type=module -e "$HAS_TASK" deploy:check; then
+          graph="$(vp run --json)"
+          found=0
+          printf '%s' "$graph" | node --input-type=module -e "$HAS_TASK" deploy:check || found=$?
+          if [ "$found" = 0 ]; then
             vp run deploy:check
+          elif [ "$found" != 1 ]; then
+            echo "::error::could not read the app's tasks from vp run --json"
+            exit 1
           elif [ "$DEPLOY" = true ]; then
             echo "::error::deploy is on, and the app has no deploy:check script"
             exit 1

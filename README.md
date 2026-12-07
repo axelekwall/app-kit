@@ -20,7 +20,7 @@ the package is [docs/plan.md](docs/plan.md).
 
 | Part | Contents | How an app uses it |
 |---|---|---|
-| `@axelekwall/app-kit/vite-plus` | The `fmt` and `lint` blocks for `vite.config.ts`, and `workerPlugins`, which adds the Cloudflare Vite plugin only for dev and the Worker build | `import { fmt, lint, workerPlugins }` |
+| `@axelekwall/app-kit/vite-plus` | The `fmt` and `lint` blocks for `vite.config.ts`, and `workerPlugins`, which keeps the Cloudflare Vite plugin out of `vp check`, the tests and the standalone build | `import { fmt, lint, workerPlugins }` |
 | `@axelekwall/app-kit/tsconfig.json` | The TypeScript base | `extends` |
 | `.github/workflows/worker.yml` | The gate, a deploy dry run, D1 migrations and the deploy on `main`; the optional standalone image | `uses:` at the same tag, written by sync |
 | `app-kit sync` / `app-kit check` | Writes the shared blocks of `AGENTS.md` and `CLAUDE.md` and the shared files; reports drift | A package script, and a test in each app |

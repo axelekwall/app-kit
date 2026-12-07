@@ -819,21 +819,29 @@ Issue #43: pruning took any `<stem>.before-<anything>-<digits><ext>` for a copy,
 
 Issue #44, items 1 and 2.
 
-- **`workerPlugins(env, plugins)` takes the plugins as a function** rather than importing
-  `@cloudflare/vite-plugin`, so `/vite-plus` gains no peer dependency and the plugin is not
-  even constructed when the gate is shut. It returns the plugins for `serve` outside `test`
-  mode, and for any command in `production` mode; Vitest (`test` mode), the tools (a build in
-  `development` mode) and other build modes such as `standalone` get none. bikestack's gate
-  reads `process.env.VITEST`; the mode says the same without reading the environment.
+- **`workerPlugins(env, plugins)` wraps Vite+'s `lazyPlugins`** rather than copying
+  bikestack's gate (`serve`, or `production` mode). `lazyPlugins` skips the factory exactly
+  when Vite+ loads the config for its metadata (`check`, `lint`, `fmt`, the task lookup,
+  editor tooling), which is when the plugin's emptying of `.cloudflare/output` does harm.
+  bikestack's gate also drops the plugin from a build in any mode but `production`, so
+  `cf build --mode staging` would build no Worker and say nothing.
+- **`test` and `standalone` modes get no plugin**, as in bikestack: Vitest's workerd project
+  uses the Vitest plugin, and the standalone Node build replaces the environments the
+  Cloudflare plugin sets up. The mode says this without reading `process.env.VITEST`.
+- **The plugins come as a function**, so `/vite-plus` gains no dependency on
+  `@cloudflare/vite-plugin` and the plugin is not constructed when it is not used.
 - **The test is in the consumer project**, against the built package: a fixture app's
   `vite.config.ts` gates a stand-in plugin that removes `.cloudflare/output` on a build, as the
   Cloudflare plugin does, and `vp check` must leave the output while `vp build` does not. The
-  stand-in keeps the Cloudflare plugin and `cf` out of app-kit's dependencies. With vite-plus
-  1.8.0, a plain `vp run` of a script did not empty the output in a reproduction with the real
-  plugin (2.0.0-rc.6), and `vp check` did, so the test runs `vp check`.
+  stand-in keeps the Cloudflare plugin and `cf` out of app-kit's dependencies; the real plugin
+  (2.0.0-rc.6) was checked the same way by hand. With vite-plus 1.8.0 a plain `vp run` of a
+  script does not load the config, and `vp check` does, so the test runs `vp check`.
+- **No managed test in the apps.** It would need each app's build inside its own tests. With
+  `deploy:check` now run on every pull request, an app whose config deletes its build fails in
+  CI instead.
 - **`worker.yml` finds the script through `vp run --json`**, matching the task's package to the
   working directory, so a Vite+ task counts as well as a `package.json` script, and a task of
-  another package in the same workspace does not.
+  another package in the same workspace does not. A graph it cannot read fails the step rather
+  than reading as "no script".
 - **With deploys on, a missing `deploy:check` still fails** the job, with a message naming it,
   as `vp run deploy:check` did before.
-

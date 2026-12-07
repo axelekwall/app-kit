@@ -14,6 +14,7 @@
  * the shared pattern by spreading `fmt.ignorePatterns` too.
  */
 
+import { lazyPlugins, type PluginOption } from "vite-plus"
 import type { OxfmtConfig } from "vite-plus/fmt"
 import type { OxlintConfig } from "vite-plus/lint"
 
@@ -33,28 +34,27 @@ export const lint: OxlintConfig = {
   options: { typeAware: true, typeCheck: true },
 }
 
-/** What Vite passes a config function: `vp dev` serves, `vp build` and every other tool build. */
+/** What Vite passes a config function. */
 export interface WorkerConfigEnv {
   readonly command: "build" | "serve"
   readonly mode: string
 }
 
 /**
- * The Cloudflare Vite plugin, only where it belongs: `vp dev` and `cf dev`
- * (serve), and the Worker build (`vp build`, in production mode).
+ * The Cloudflare Vite plugin, kept away from what must not run it.
  *
  *   export default defineConfig((env) => ({
  *     plugins: [react(), ...workerPlugins(env, () => [cloudflare()])],
  *   }))
  *
  * The plugin empties `.cloudflare/output` whenever a config resolves as a
- * build. `vp check`, Oxlint and Oxfmt load `vite.config.ts` that way too, in
- * development mode, so with the plugin always on they delete the build that
- * `deploy:check` and `deploy:prebuilt` read. Vitest serves in `test` mode and
- * gets no plugin, and neither does a build in any other mode, such as a
- * standalone Node build (`vp build --mode standalone`).
+ * build, and `vp check`, `vp lint`, `vp fmt` and editor tooling load
+ * `vite.config.ts` that way, which would delete the build `deploy:check` and
+ * `deploy:prebuilt` read. Vite+'s `lazyPlugins` skips the factory for those
+ * loads, and runs it for every real dev server, build and preview. Vitest
+ * (`test` mode) and the standalone Node build (`standalone` mode) get none.
  */
-export function workerPlugins<P>(env: WorkerConfigEnv, plugins: () => readonly P[]): P[] {
-  const worker = env.mode === "production" || (env.command === "serve" && env.mode !== "test")
-  return worker ? [...plugins()] : []
+export function workerPlugins(env: WorkerConfigEnv, plugins: () => PluginOption[]): PluginOption[] {
+  if (env.mode === "test" || env.mode === "standalone") return []
+  return lazyPlugins(plugins) ?? []
 }
