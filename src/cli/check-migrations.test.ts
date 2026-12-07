@@ -94,6 +94,8 @@ describe("app-kit check-migrations", () => {
     )
     await writeFile(join(app, "migrations/0001_body.sql"), "ALTER TABLE note ADD body text;")
     await writeFile(join(app, "migrations/meta/_journal.json"), "{}")
+    // Hidden files are not migrations, on the base or on the branch.
+    await writeFile(join(app, "migrations/.seed.sql"), "SELECT 1;")
     git("add", "-A")
     git("commit", "-q", "-m", "flat")
 
@@ -105,6 +107,8 @@ describe("app-kit check-migrations", () => {
 
     // Squashing them into the 1.0 layout.
     await rm(join(app, "migrations"), { recursive: true })
+    await mkdir(join(app, "migrations"))
+    await writeFile(join(app, "migrations/.seed.sql"), "SELECT 2;")
     await addMigration(
       "20261203000000_baseline",
       "CREATE TABLE note (id text PRIMARY KEY, body text);",
@@ -112,6 +116,7 @@ describe("app-kit check-migrations", () => {
     const squashed = checkMigrations("--base", "main")
     expect(squashed.stderr).toContain("0000_init.sql is on the base and removed here")
     expect(squashed.stderr).toContain("0001_body.sql is on the base and removed here")
+    expect(squashed.stderr).not.toContain(".seed.sql")
     expect(squashed.code).toBe(1)
     expect(checkMigrations("--base", "main", "--squash").code).toBe(0)
   })
@@ -132,6 +137,7 @@ describe("app-kit check-migrations", () => {
     await rm(join(app, "migrations"), { recursive: true })
     await mkdir(join(app, "db/meta"), { recursive: true })
     await writeFile(join(app, "db/meta/_journal.json"), "{}")
+    await writeFile(join(app, "db/.seed.sql"), "SELECT 1;")
     await addMigration("20261203000000_baseline", "CREATE TABLE note (id text PRIMARY KEY);")
     const squashed = checkMigrations("--base", "main")
     expect(squashed.stderr).toContain(

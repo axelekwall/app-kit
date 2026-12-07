@@ -193,13 +193,18 @@ function baseMigrations(app: string, ref: string, dir: string): Migration[] {
     .flatMap((moved) => read(migrationFiles(list(moved), moved), `${moved}/`))
 }
 
-/** Whether `folder` holds a migration in the working tree, in either Drizzle Kit layout. */
+/**
+ * Whether `folder` holds a migration in the working tree, in either Drizzle
+ * Kit layout. Hidden entries are not migrations, as `cf` skips them.
+ */
 function holdsMigrations(folder: string): boolean {
   if (!existsSync(folder)) return false
   return readdirSync(folder, { withFileTypes: true }).some((entry) =>
-    entry.isDirectory()
-      ? existsSync(join(folder, entry.name, "migration.sql"))
-      : entry.name.endsWith(".sql"),
+    entry.name.startsWith(".")
+      ? false
+      : entry.isDirectory()
+        ? existsSync(join(folder, entry.name, "migration.sql"))
+        : entry.name.endsWith(".sql"),
   )
 }
 
@@ -209,7 +214,7 @@ function migrationFiles(paths: readonly string[], folder: string): string[] {
   return paths.filter(
     (path) =>
       path.startsWith(prefix) &&
-      /^(?:[^/]+\/migration\.sql|[^/]+\.sql)$/.test(path.slice(prefix.length)),
+      /^(?:[^/.][^/]*\/migration\.sql|[^/.][^/]*\.sql)$/.test(path.slice(prefix.length)),
   )
 }
 
