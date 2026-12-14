@@ -2,8 +2,8 @@
 
 The shared base for the owner's small personal apps: infrastructure code, configuration bases,
 the reusable CI workflow, and the agent workflow that `app-kit sync` writes into each app.
-Apps pin an exact release's tarball. The apps are bikestack, homeflow and wowget's admin, sibling checkouts
-in `~/dev` (`../bikestack`, `../homeflow`, `../wowget`).
+Apps pin an exact release's tarball. The apps are bikestack, homeflow and wowget's admin, checked
+out beside this repository (`../bikestack`, `../homeflow`, `../wowget`).
 
 Read these when the task calls for them:
 
