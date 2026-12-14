@@ -84,7 +84,7 @@
   "peerDependencies": {
     "@cloudflare/vitest-plugin": "1.10.0",
     "drizzle-orm": "1.0.0-rc.6",
-    "vite-plus": "1.8.0"
+    "vite-plus": "1.10.0"
   },
   "peerDependenciesMeta": {
     "@cloudflare/vitest-plugin": {

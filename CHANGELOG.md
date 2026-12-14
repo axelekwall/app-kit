@@ -4,6 +4,28 @@ One section per release, newest first. Versions are SemVer; while in `0.x`, a br
 bumps the minor version. "Upgrade" lists what an app must do when it bumps to that release,
 besides bumping the version and running the install and `kit:sync`.
 
+## Unreleased
+
+- **vite-plus 1.10.0** (D33): the peer dependency, and app-kit's catalog with `vite` at
+  `@voidzero-dev/vite-plus-core@8.4.2000`, the core vite-plus 1.10.0 depends on. vite-plus 1.9.0
+  and 1.10.0 work; what broke the workerd tests (wowget#109) was a catalog whose `vite` stayed
+  at the core of 1.8.0. pnpm then installs two instances of Vitest 5.1.2: `vp test` sets the
+  runner up in vite-plus's, and the Cloudflare plugin loads the test files against the other.
+
+### Upgrade
+
+- In `pnpm-workspace.yaml`, set the catalog's `vite-plus` to `1.10.0` and its `vite` to
+  `npm:@voidzero-dev/vite-plus-core@8.4.2000` in the same change, then `pnpm install`.
+  `pnpm why vitest` should show one Vitest. A later bump moves both: the core is
+  `pnpm view vite-plus@<version> dependencies.vite`. A Dependabot pull request that bumps
+  `vite-plus` alone leaves the core behind and fails the workerd tests.
+- vite-plus 1.10.0 brings Oxlint 1.97 and Oxfmt 0.82. Oxfmt formats a negated multi-line
+  condition as `if (!(`, which `vp check --fix` applies. Oxlint's
+  `typescript/no-meaningless-void-operator` warns on `void` before an expression that is not a
+  call, and its fix leaves an unused expression that `no-unused-expressions` warns on. Where
+  `void` marks a value only the type checker reads, keep it and disable the first rule for that
+  line or file, as app-kit's `src/sqlite/database.test.ts` does.
+
 ## 0.3.1
 
 Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0.3.1.md`.
