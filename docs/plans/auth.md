@@ -61,3 +61,9 @@ Active: none.
   ported crypto gives bikestack's fingerprint and hashes byte for byte for the same master
   key. The reviews (local Codex, a fresh-context subagent) found nothing in the port itself;
   three fixes over bikestack's copy came from them (D34). Next: PR 2, the additions.
+- 2026-12-14: PR 2, the additions (D35): app scopes as a table of rules, `issueKey`,
+  `revokeKey` and `requireMaster()`, the principal typed with the app's scopes, last-used
+  writes skipped within the minute. Their tests run in the same suite on Node and workerd; the
+  scope table's checks are unit tests. The CHANGELOG's Upgrade section says what bikestack,
+  wowget's admin and homeflow do to adopt it. Next: the reviews, then the owner merges the
+  stack and cuts the release.

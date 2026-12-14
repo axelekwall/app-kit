@@ -964,3 +964,42 @@ choice.
   refuses a master key with a line break, which the sign-in page's password field would drop,
   so the owner could never sign in with it.
 - 2026-12-16, Axel: confirmed. The scope column is checked by length.
+
+## D35 — App scopes, `issueKey`, the guard, the principal and last-used writes
+
+**Date:** 2026-12-14 · **Status:** accepted-by-default
+
+Implementation choices in the second pull request of #42's stack ([plan](plans/auth.md)),
+inside the owner's decisions of 2026-12-14 on the issue.
+
+- **A rule's path is exact, or ends in `/*`, which also matches the path without it**
+  (`/peer/v1/*` allows `/peer/v1`), as Hono's routing and the module's own path classes treat
+  a prefix. Paths are plain segments: no other `*`, no `.` or `..`, no `%`, no trailing `/`,
+  compared with the decoded path the router matches.
+- **A rule that names `GET` also allows `HEAD`**, since Hono answers `HEAD` with the `GET`
+  handler; a rule that wants `HEAD` alone names it.
+- **The table is checked when auth is set up, and a bad one throws** with every problem
+  named: names of lowercase letters, digits and hyphens up to 64 characters (the column's
+  check), none of `read`, `write` or `master`, at least one rule per scope and one method per
+  rule, and no rule that reaches `/login`, `/logout` or `/access` (so `/*` is refused).
+- **The paths the app's scopes name need credentials**, like `/api` and `/mcp`, and answer in
+  JSON. Otherwise a `peer` rule over `/peer/v1/*` would sit on a public path, open to anyone.
+  `read` and `write` reach those paths by their own rules; the master key's session reaches all
+  of them.
+- **A key whose stored scope the app no longer has authenticates nothing**, and the store
+  refuses to write a scope the app does not have. Removing a scope from the table disables its
+  keys rather than widening them.
+- **`issueKey` and `revokeKey` are functions over the `Auth` that `createAuth` returns**, and
+  `issueKey`'s result carries the sign-in link with the key in the fragment, as the Access
+  page shows it. Nothing stores or logs the key.
+- **`requireMaster()` fails closed:** no credentials get 401; a Bearer key of any scope, a
+  session opened with an issued key, and a request with no principal at all (auth off, or the
+  guard used before `useAuth`) get 403. Under `AUTH=none` there is no master key and no store,
+  so key management cannot run anyway.
+- **"The principal is passed to handlers" is `c.var.principal`**, as bikestack already set it,
+  now typed with the app's scope union through `AuthEnv<S>`, `Auth<S>` and `Principal<S>`. A
+  wrapper that passed it as an argument would duplicate what Hono's context already carries.
+- **Last-used writes:** bikestack already wrote `last_used_at` at most once a minute, through a
+  conditional update that ran on every Bearer request. The Bearer path now skips the statement
+  when the row it just read shows a use within the minute; the conditional update stays for
+  the race between two requests. Sessions already skipped theirs.
