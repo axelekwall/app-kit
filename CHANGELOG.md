@@ -6,6 +6,8 @@ besides bumping the version and running the install and `kit:sync`.
 
 ## Unreleased
 
+`/auth` on Hono 5 (#42). Its plan is `docs/plans/auth.md`.
+
 - **vite-plus 1.10.0** (D33): the peer dependency, and app-kit's catalog with `vite` at
   `@voidzero-dev/vite-plus-core@8.4.2000`, the core vite-plus 1.10.0 depends on. vite-plus 1.9.0
   and 1.10.0 work; what broke the workerd tests (wowget#109) was a catalog whose `vite` stayed
@@ -14,6 +16,17 @@ besides bumping the version and running the install and `kit:sync`.
 - **`describeDatabaseContract`'s error** for Vitest without runner state names all three
   causes: app-kit not inlined, two Vitest instances, or a global vite-plus from npm running its
   own Vitest.
+- **`@axelekwall/app-kit/auth`** (D34): bikestack's auth module, unchanged in behaviour, with
+  the app's name in place of `bikestack`. `createAuth({ db, masterKey, publicUrl, app })` and
+  `useAuth(app, auth)`; `readAuthConfig(settings, { dev })` for `AUTH` and `MASTER_KEY`. Its
+  tables are `migrations/auth/20261214120000_auth/`, which an app copies into its own
+  migrations.
+- **`@axelekwall/app-kit/server`** (D34): `hostCheck`, `frameAncestorsNone`, `bodyLimitOf` and
+  `errorBody`, and the order they go in before `useAuth` and the app's routes.
+- **`@axelekwall/app-kit/testing`**: `authRequest`, `sessionCookieOf`, `errorCode` and
+  `TEST_MASTER_KEY` for tests of routes behind `/auth`.
+- **`hono` 5.0.3 is an optional peer dependency**, needed by an app that imports `/auth` or
+  `/server`. `uqr` is a dependency, for the Access page's QR code.
 
 ### Upgrade
 
@@ -30,6 +43,7 @@ besides bumping the version and running the install and `kit:sync`.
   call, and its fix leaves an unused expression that `no-unused-expressions` warns on. Where
   `void` marks a value only the type checker reads, keep it and disable the first rule for that
   line or file, as app-kit's `src/sqlite/database.test.ts` does.
+- An app that imports `/auth` or `/server` pins `hono` at 5.0.3.
 
 ## 0.3.1
 
