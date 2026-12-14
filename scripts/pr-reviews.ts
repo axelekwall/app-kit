@@ -44,12 +44,21 @@ interface PullRequest {
   readonly reviewThreads: { readonly nodes: readonly Thread[] }
 }
 
+interface Page extends PullRequest {
+  readonly reviewThreads: {
+    readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null }
+    readonly nodes: readonly Thread[]
+  }
+}
+
+// GitHub returns at most 100 threads a page, so a pull request with more is read page by page.
 const QUERY = `
-query($owner: String!, $name: String!, $number: Int!) {
+query($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       number title url headRefName baseRefName
-      reviewThreads(first: 100) {
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
         nodes {
           id isResolved isOutdated path line
           comments(first: 50) { nodes { author { login } body url } }
@@ -88,20 +97,29 @@ async function repository(): Promise<{ owner: string; name: string }> {
 }
 
 async function pullRequest(owner: string, name: string, number: number): Promise<PullRequest> {
-  const out = await gh([
-    "api",
-    "graphql",
-    "-f",
-    `query=${QUERY}`,
-    "-f",
-    `owner=${owner}`,
-    "-f",
-    `name=${name}`,
-    "-F",
-    `number=${number}`,
-  ])
-  return (JSON.parse(out) as { data: { repository: { pullRequest: PullRequest } } }).data.repository
-    .pullRequest
+  const threads: Thread[] = []
+  let after: string | null = null
+  for (;;) {
+    const out = await gh([
+      "api",
+      "graphql",
+      "-f",
+      `query=${QUERY}`,
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      "-F",
+      `number=${number}`,
+      ...(after === null ? [] : ["-f", `after=${after}`]),
+    ])
+    const page = (JSON.parse(out) as { data: { repository: { pullRequest: Page } } }).data
+      .repository.pullRequest
+    threads.push(...page.reviewThreads.nodes)
+    const { hasNextPage, endCursor } = page.reviewThreads.pageInfo
+    if (!hasNextPage || endCursor === null) return { ...page, reviewThreads: { nodes: threads } }
+    after = endCursor
+  }
 }
 
 async function openNumbers(): Promise<number[]> {

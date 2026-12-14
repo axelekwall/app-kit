@@ -25,6 +25,8 @@ Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0
 - **`<database-id>`** (#46): the app standard's `migrate:remote` and `migrate:check`, and
   `check-foreign-keys`' usage, take the D1 database's id, since `cf` 1.0.0-rc.6 refuses a name.
   The standard shows the id passed through `ci.variables`.
+- **`scripts/pr-reviews.ts` reads every review thread** (#48), a page of 100 at a time; it
+  stopped at the first 100. `kit:sync` writes the new copy.
 
 ### Upgrade
 
