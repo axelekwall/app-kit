@@ -23,7 +23,7 @@ import type { Context, MiddlewareHandler } from "hono"
 import { csrf } from "hono/csrf"
 import { HTTPException } from "hono/http-exception"
 
-import { authorize } from "./authorize.ts"
+import { authorize, routeClass } from "./authorize.ts"
 import {
   clearSessionCookie,
   readSessionCookie,
@@ -31,15 +31,20 @@ import {
   setSessionCookie,
 } from "./cookie.ts"
 import { renderForbiddenPage } from "./pages/sign-in.tsx"
+import type { ScopeSet } from "./scopes.ts"
 import type { AuthStore, Principal } from "./store.ts"
 
-export interface AuthVariables {
-  /** Who the request is from; null when unauthenticated, absent when auth is off. */
-  readonly principal?: Principal | null
+/**
+ * What the auth module gives the app's handlers: `c.var.principal`, who the
+ * request is from. Null on a public path without credentials; absent when
+ * auth is off. `S` is the app's own scopes.
+ */
+export interface AuthVariables<S extends string = string> {
+  readonly principal?: Principal<S> | null
 }
 
-export interface AuthEnv {
-  Variables: AuthVariables
+export interface AuthEnv<S extends string = string> {
+  Variables: AuthVariables<S>
 }
 
 export interface AuthMiddlewareOptions {
@@ -50,17 +55,13 @@ export interface AuthMiddlewareOptions {
   readonly app: string
   /** The app's name as its pages show it. */
   readonly title: string
+  readonly scopes: ScopeSet
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 
 function refusal(code: string, message: string) {
   return { error: { code, message } }
-}
-
-/** API callers get JSON; a browser on a page is sent to sign in. */
-function wantsJson(path: string): boolean {
-  return path === "/api" || path.startsWith("/api/") || path === "/mcp" || path.startsWith("/mcp/")
 }
 
 export function authMiddleware(options: AuthMiddlewareOptions): MiddlewareHandler<AuthEnv> {
@@ -113,17 +114,19 @@ export function authMiddleware(options: AuthMiddlewareOptions): MiddlewareHandle
       }
     }
 
-    const decision = authorize(principal, c.req.method, path)
+    const decision = authorize(principal, c.req.method, path, options.scopes)
+    // API callers get JSON; a browser on a page is sent to sign in.
+    const wantsJson = routeClass(path, options.scopes) === "scoped"
     if (decision !== "allow") renewCookie?.()
     switch (decision) {
       case "unauthenticated":
-        if (wantsJson(path)) {
+        if (wantsJson) {
           c.header("WWW-Authenticate", challenge)
           return c.json(refusal("unauthenticated", "Sign in or send a Bearer key."), 401)
         }
         return c.redirect("/login", 303)
       case "forbidden":
-        if (!wantsJson(path) && principal !== null) {
+        if (!wantsJson && principal !== null) {
           c.header("Cache-Control", "no-store")
           return c.html(await renderForbiddenPage(options.title, principal.name), 403)
         }

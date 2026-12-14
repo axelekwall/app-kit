@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm"
 import { describe, expect, test } from "vite-plus/test"
 
 import { deriveAuthKeys, isMasterKey, looksLikeIssuedKey, mintKey } from "../../src/auth/crypto.ts"
+import { scopeSet } from "../../src/auth/scopes.ts"
 import { createAuthStore, SESSION_LIFETIME_MS, TOUCH_INTERVAL_MS } from "../../src/auth/store.ts"
 import type { AppDatabase } from "../../src/sqlite/index.ts"
 
@@ -24,6 +25,7 @@ export function storeTests(database: () => Promise<AppDatabase>): void {
       db,
       keys: await deriveAuthKeys(master),
       keyPrefix: KEY_PREFIX,
+      scopes: scopeSet(),
       now: () => new Date(clock.now),
     })
     return { store, clock, db }

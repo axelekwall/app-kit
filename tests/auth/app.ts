@@ -10,10 +10,14 @@ import { Hono } from "hono"
 
 import {
   type AuthEnv,
+  type AppScopes,
   type AuthStore,
   type CreateKeyResult,
   createAuth,
+  issueKey,
   type OpenedSession,
+  requireMaster,
+  revokeKey,
   useAuth,
 } from "../../src/auth/index.ts"
 import { errorBody, frameAncestorsNone, hostCheck } from "../../src/server/index.ts"
@@ -25,6 +29,17 @@ export const ROTATED = "rotated-master-key-for-tests-0123456789"
 export const PUBLIC: URL = new URL("https://app.example.test")
 /** The app's name: issued keys start with `test_`. */
 export const APP = "test"
+
+export type TestScope = "peer" | "hook"
+
+/** The app's own scopes, when a test asks for them. */
+export const SCOPES: AppScopes<TestScope> = {
+  peer: [{ methods: ["GET"], path: "/peer/v1/*" }],
+  hook: [
+    { methods: ["POST"], path: "/hooks/release" },
+    { methods: ["GET"], path: "/api/releases/*" },
+  ],
+}
 
 export interface AuthTestApp {
   readonly app: Hono<AuthEnv>
@@ -42,7 +57,13 @@ export interface AuthTestApp {
 
 export async function authTestApp(
   db: AppDatabase,
-  options: { master?: string; log?: (line: string) => void; shell?: boolean } = {},
+  options: {
+    master?: string
+    log?: (line: string) => void
+    shell?: boolean
+    /** Gives the app `SCOPES`, and the routes they and `requireMaster` guard. */
+    scopes?: boolean
+  } = {},
 ): Promise<AuthTestApp> {
   const clock = { now: Date.parse("2026-10-21T12:00:00Z") }
   const now = () => new Date(clock.now)
@@ -53,6 +74,7 @@ export async function authTestApp(
     app: APP,
     title: "Test App",
     now,
+    ...(options.scopes === true ? { scopes: SCOPES } : {}),
   })
   const store = auth.store
   const log = options.log ?? (() => {})
@@ -66,6 +88,25 @@ export async function authTestApp(
   app.get("/healthz", (c) => c.text("ok"))
   app.use(hostCheck({ publicUrl: PUBLIC, allowLoopback: false }))
   useAuth(app, auth)
+  if (options.scopes === true) {
+    const scoped = app as unknown as Hono<AuthEnv<TestScope>>
+    scoped.get("/peer/v1/status", (c) => c.json({ scope: c.var.principal?.scope ?? null }))
+    scoped.get("/peer/v1", (c) => c.json({ peer: true }))
+    scoped.on(["GET", "POST"], "/hooks/release", (c) => c.json({ released: true }))
+    scoped.get("/api/releases/latest", (c) => c.json({ latest: true }))
+    // Key management in the app's own routes, behind the guard.
+    scoped.post("/api/keys", requireMaster(), async (c) => {
+      const body = await c.req.parseBody()
+      const text = (name: string) => (typeof body[name] === "string" ? body[name] : "")
+      // The store refuses a scope the app does not have; the cast only spares a parse here.
+      const scope = text("scope") as "read" | "write" | TestScope
+      const issued = await issueKey(auth, { name: text("name"), scope, expiresAt: null })
+      return issued.ok ? c.json(issued, 201) : c.json({ problem: issued.problem }, 400)
+    })
+    scoped.post("/api/keys/:id/revoke", requireMaster(), async (c) =>
+      c.json({ revoked: await revokeKey(auth, c.req.param("id")) }),
+    )
+  }
   app.get("/api/status", (c) => c.json({ status: "ok" as const, auth: "keys" }))
   app.get("/api/session", (c) => {
     const principal = c.get("principal")

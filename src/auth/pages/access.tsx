@@ -33,6 +33,8 @@ export interface NewKeyShown {
 export interface AccessPageProps {
   /** The app's name as its pages show it. */
   readonly app: string
+  /** The app's own scopes, with their rules as text, offered beside `read` and `write`. */
+  readonly scopes: readonly { readonly name: string; readonly rules: string }[]
   readonly keys: readonly KeyRow[]
   readonly sessions: readonly SessionRow[]
   /** The session viewing the page, so it can be marked. */
@@ -70,6 +72,11 @@ export function AccessPage(props: AccessPageProps): Rendered {
           <select name="scope">
             <option value="read">read: look, change nothing</option>
             <option value="write">write: everything but keys</option>
+            {props.scopes.map((scope) => (
+              <option key={scope.name} value={scope.name}>
+                {`${scope.name}: ${scope.rules}, Bearer only`}
+              </option>
+            ))}
           </select>
         </label>
         <label>

@@ -25,7 +25,7 @@ import {
   mintKey,
   randomSecret,
 } from "./crypto.ts"
-import { BUILT_IN_SCOPES, type BuiltInScope, isBuiltInScope, SCOPE_RULES } from "./scopes.ts"
+import type { BuiltInScope, ScopeSet } from "./scopes.ts"
 import { uuidv7 } from "./uuidv7.ts"
 
 /*
@@ -83,14 +83,14 @@ export const TOUCH_INTERVAL_MS: number = 60 * 1000
 
 export const KEY_NAME_MAX_LENGTH = 64
 
-/** Who a request is from. */
-export interface Principal {
+/** Who a request is from. `S` is the app's own scopes. */
+export interface Principal<S extends string = string> {
   /** The issued key, or null for the master key. */
   readonly keyId: string | null
   /** The key's name, or `master`. */
   readonly name: string
   /** The key's scope, or null for the master key, which is not limited by one. */
-  readonly scope: BuiltInScope | null
+  readonly scope: BuiltInScope | S | null
   /** The session row, when the request came with a session cookie. */
   readonly sessionId: string | null
 }
@@ -120,9 +120,9 @@ export interface SessionRow {
   readonly expiresAt: string
 }
 
-export interface NewKey {
+export interface NewKey<S extends string = string> {
   readonly name: string
-  readonly scope: BuiltInScope
+  readonly scope: BuiltInScope | S
   /** Null for a key that does not expire. */
   readonly expiresAt: Date | null
 }
@@ -149,6 +149,8 @@ export interface AuthStoreDependencies {
   readonly keys: AuthKeys
   /** `<app>_`, from `keyPrefixOf`. */
   readonly keyPrefix: string
+  /** The app's scopes, built-in and its own. */
+  readonly scopes: ScopeSet
   readonly now: () => Date
 }
 
@@ -168,11 +170,16 @@ export interface AuthStore {
   listSessions(): Promise<SessionRow[]>
 }
 
-/** Scopes whose keys may sign in a browser. */
-const SESSION_SCOPES = BUILT_IN_SCOPES.filter((scope) => SCOPE_RULES[scope].opensSession)
-
-export function createAuthStore({ db, keys, keyPrefix, now }: AuthStoreDependencies): AuthStore {
+export function createAuthStore({
+  db,
+  keys,
+  keyPrefix,
+  scopes,
+  now,
+}: AuthStoreDependencies): AuthStore {
   const fingerprint = keys.fingerprint
+  /** Scopes whose keys may sign in a browser. */
+  const sessionScopes = scopes.names.filter(scopes.opensSession)
   const iso = (date: Date) => date.toISOString()
 
   /** The conditions under which a key row may be used now. */
@@ -196,8 +203,8 @@ export function createAuthStore({ db, keys, keyPrefix, now }: AuthStoreDependenc
     if (name.length > KEY_NAME_MAX_LENGTH) {
       return { ok: false, problem: `A key's name is at most ${KEY_NAME_MAX_LENGTH} characters.` }
     }
-    if (!isBuiltInScope(input.scope)) {
-      return { ok: false, problem: `The scope must be one of ${BUILT_IN_SCOPES.join(", ")}.` }
+    if (!scopes.has(input.scope)) {
+      return { ok: false, problem: `The scope must be one of ${scopes.names.join(", ")}.` }
     }
     const at = now()
     if (input.expiresAt !== null && input.expiresAt.getTime() <= at.getTime()) {
@@ -285,11 +292,15 @@ export function createAuthStore({ db, keys, keyPrefix, now }: AuthStoreDependenc
       .where(
         and(eq(accessKeys.hash, await hashSecret(keys.accessKeys, secret)), activeKey(iso(at))),
       )
-    if (row === undefined || !isBuiltInScope(row.scope)) return null
-    await db
-      .update(accessKeys)
-      .set({ lastUsedAt: iso(at) })
-      .where(and(eq(accessKeys.id, row.id), staleOrNull(accessKeys.lastUsedAt, at)))
+    if (row === undefined || !scopes.has(row.scope)) return null
+    // A key used within the interval is not written again: no statement at all, so a script
+    // calling the API does not mean a write per request.
+    if (row.lastUsedAt === null || at.getTime() - Date.parse(row.lastUsedAt) >= TOUCH_INTERVAL_MS) {
+      await db
+        .update(accessKeys)
+        .set({ lastUsedAt: iso(at) })
+        .where(and(eq(accessKeys.id, row.id), staleOrNull(accessKeys.lastUsedAt, at)))
+    }
     return { keyId: row.id, name: row.name, scope: row.scope, sessionId: null }
   }
 
@@ -327,7 +338,7 @@ export function createAuthStore({ db, keys, keyPrefix, now }: AuthStoreDependenc
     const usable = and(
       eq(accessKeys.hash, hash),
       activeKey(iso(at)),
-      inArray(accessKeys.scope, SESSION_SCOPES),
+      inArray(accessKeys.scope, sessionScopes),
     )
     const [, inserted] = await db.batch([
       expired,
@@ -360,7 +371,7 @@ export function createAuthStore({ db, keys, keyPrefix, now }: AuthStoreDependenc
       .select({ name: accessKeys.name, scope: accessKeys.scope })
       .from(accessKeys)
       .where(eq(accessKeys.id, keyId))
-    if (key === undefined || !isBuiltInScope(key.scope)) return null
+    if (key === undefined || !scopes.opensSession(key.scope)) return null
     return {
       secret: sessionSecret,
       expiresAt,
@@ -398,7 +409,7 @@ export function createAuthStore({ db, keys, keyPrefix, now }: AuthStoreDependenc
     let principal: Principal
     if (row.keyId === null) {
       principal = { keyId: null, name: "master", scope: null, sessionId: row.id }
-    } else if (row.scope !== null && row.name !== null && isBuiltInScope(row.scope)) {
+    } else if (row.scope !== null && row.name !== null && scopes.opensSession(row.scope)) {
       principal = { keyId: row.keyId, name: row.name, scope: row.scope, sessionId: row.id }
     } else {
       return null

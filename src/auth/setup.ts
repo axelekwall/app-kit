@@ -9,15 +9,16 @@
 
 import type { Env, Hono, MiddlewareHandler } from "hono"
 
-import { bodyLimitOf } from "../server/middleware.ts"
+import { bodyLimitOf, errorBody } from "../server/middleware.ts"
 import type { AppDatabase } from "../sqlite/database.ts"
 import { AUTH_FORM_LIMIT } from "./config.ts"
 import { deriveAuthKeys, keyPrefixOf } from "./crypto.ts"
 import { authMiddleware, type AuthEnv } from "./middleware.ts"
 import { authRoutes } from "./routes.tsx"
-import { type AuthStore, createAuthStore } from "./store.ts"
+import { type AppScopes, type ScopeSet, scopeSet } from "./scopes.ts"
+import { type AuthStore, createAuthStore, type NewKey } from "./store.ts"
 
-export interface AuthOptions {
+export interface AuthOptions<S extends string = never> {
   /** The database holding the auth tables (`migrations/auth/`). */
   readonly db: AppDatabase
   /** `MASTER_KEY`, at least 32 characters; `readAuthConfig` checks it. */
@@ -31,30 +32,48 @@ export interface AuthOptions {
   readonly app: string
   /** The app's name as its pages show it. Defaults to `app`. */
   readonly title?: string
+  /**
+   * The app's own scopes, beside `read` and `write`: each a list of rules, a
+   * rule being methods and a path, exact or ending in `/*`. Keys with one are
+   * Bearer-only. Checked here; a bad table throws.
+   */
+  readonly scopes?: AppScopes<S>
   /** The clock. Defaults to the system's. */
   readonly now?: () => Date
 }
 
-export interface Auth {
+/** The auth module of one app. `S` is the app's own scopes. */
+export interface Auth<S extends string = never> {
   readonly store: AuthStore
   /** Who the request is from, CSRF, and who may do what. */
-  readonly middleware: MiddlewareHandler<AuthEnv>
+  readonly middleware: MiddlewareHandler<AuthEnv<S>>
   /** Sign-in, sign-out and the Access page. */
-  readonly routes: Hono<AuthEnv>
+  readonly routes: Hono<AuthEnv<S>>
+  readonly publicUrl: URL
+  readonly scopes: ScopeSet
 }
 
-/** The auth module over `db`. Throws for an app name or master key it cannot use. */
-export async function createAuth(options: AuthOptions): Promise<Auth> {
+/** The auth module over `db`. Throws for an app name, master key or scope table it cannot use. */
+export async function createAuth<S extends string = never>(
+  options: AuthOptions<S>,
+): Promise<Auth<S>> {
   const keyPrefix = keyPrefixOf(options.app)
+  const scopes = scopeSet(options.scopes)
   const now = options.now ?? (() => new Date())
   const title = options.title ?? options.app
   const keys = await deriveAuthKeys(options.masterKey)
-  const store = createAuthStore({ db: options.db, keys, keyPrefix, now })
-  const shared = { store, publicUrl: options.publicUrl, now }
+  const store = createAuthStore({ db: options.db, keys, keyPrefix, scopes, now })
+  const shared = { store, publicUrl: options.publicUrl, now, scopes }
   return {
     store,
-    middleware: authMiddleware({ ...shared, app: options.app, title }),
-    routes: authRoutes({ ...shared, title }),
+    middleware: authMiddleware({
+      ...shared,
+      app: options.app,
+      title,
+    }) as unknown as MiddlewareHandler<AuthEnv<S>>,
+    routes: authRoutes({ ...shared, title }) as unknown as Hono<AuthEnv<S>>,
+    publicUrl: options.publicUrl,
+    scopes,
   }
 }
 
@@ -62,9 +81,66 @@ export async function createAuth(options: AuthOptions): Promise<Auth> {
  * Registers the auth module on `app`: the auth forms' body limit, the
  * middleware for every later route, and the module's own routes.
  */
-export function useAuth<E extends Env>(app: Hono<E>, auth: Auth): void {
-  const narrowed = app as unknown as Hono<AuthEnv>
+export function useAuth<E extends Env, S extends string>(app: Hono<E>, auth: Auth<S>): void {
+  const narrowed = app as unknown as Hono<AuthEnv<S>>
   narrowed.on("POST", ["/login", "/logout", "/access/*"], bodyLimitOf(AUTH_FORM_LIMIT))
   narrowed.use(auth.middleware)
   narrowed.route("/", auth.routes)
+}
+
+/** A key `issueKey` made: shown once, never stored. */
+export interface IssuedKey {
+  readonly id: string
+  /** The key itself, `<app>_…`. Only its HMAC is stored. */
+  readonly key: string
+  /** The start of the key, which the Access page shows. */
+  readonly prefix: string
+  /** `<PUBLIC_URL>/login#key=…`: the key is in the fragment, which never reaches a server. */
+  readonly link: string
+}
+
+export type IssueKeyResult =
+  | ({ readonly ok: true } & IssuedKey)
+  | { readonly ok: false; readonly problem: string }
+
+/**
+ * Issues a key from the app's own server code, as the Access page does. The
+ * result is the only place the key exists: show it once. A route that calls
+ * this must be behind `requireMaster()`.
+ */
+export async function issueKey<S extends string>(
+  auth: Auth<S>,
+  input: NewKey<S>,
+): Promise<IssueKeyResult> {
+  const created = await auth.store.createKey(input)
+  if (!created.ok) return created
+  return { ...created, link: `${auth.publicUrl.origin}/login#key=${created.key}` }
+}
+
+/**
+ * Revokes a key and ends every session it opened, from the app's own server
+ * code. False when there was nothing to revoke. A route that calls this must
+ * be behind `requireMaster()`.
+ */
+export function revokeKey<S extends string>(auth: Auth<S>, id: string): Promise<boolean> {
+  return auth.store.revokeKey(id)
+}
+
+/**
+ * Middleware for an app route that manages keys: it lets through only a
+ * session opened with the master key. A Bearer key, whatever its scope, and a
+ * session opened with an issued key get 403; no credentials get 401. It needs
+ * `useAuth` before it: without the auth module's principal, it refuses.
+ */
+export function requireMaster(): MiddlewareHandler<AuthEnv> {
+  return async (c, next) => {
+    const principal = c.get("principal")
+    if (principal === null) {
+      return c.json(errorBody("unauthenticated", "Sign in with the master key."), 401)
+    }
+    if (principal === undefined || principal.keyId !== null || principal.sessionId === null) {
+      return c.json(errorBody("forbidden", "This needs a session opened with the master key."), 403)
+    }
+    await next()
+  }
 }
