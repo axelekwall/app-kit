@@ -34,7 +34,7 @@ tarball, which apps install by URL (D18); npm stays possible later without chang
 
 | Export | Contents | Runs on | Status |
 |---|---|---|---|
-| `/vite-plus` | `fmt` and `lint` for `vite.config.ts` (D14) | Vite+ | 0.2 |
+| `/vite-plus` | `fmt` and `lint` for `vite.config.ts` (D14); `workerPlugins` (D31) | Vite+ | 0.2; `workerPlugins` unreleased |
 | `/tsconfig.json` | The TypeScript base | | 0.1 |
 | `/sync`, `bin: app-kit` | `sync` and `check` (D4, D16); `check-migrations` (#17, D26), `check-foreign-keys` (#17, D28), `d1-data` (#17, D21, D29) | Node | 0.1; `check-migrations` unreleased |
 | `/sqlite` | The database contract: `AppDatabase`, constraint recognition, the revision guard, chunking, the migration order ([#17](https://github.com/axelekwall/app-kit/issues/17), [plan](plans/db-contract.md)) | Workers, Node | Unreleased |

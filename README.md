@@ -20,7 +20,7 @@ the package is [docs/plan.md](docs/plan.md).
 
 | Part | Contents | How an app uses it |
 |---|---|---|
-| `@axelekwall/app-kit/vite-plus` | The `fmt` and `lint` blocks for `vite.config.ts` | `import { fmt, lint }` |
+| `@axelekwall/app-kit/vite-plus` | The `fmt` and `lint` blocks for `vite.config.ts`, and `workerPlugins`, which keeps the Cloudflare Vite plugin out of `vp check`, the tests and the standalone build | `import { fmt, lint, workerPlugins }` |
 | `@axelekwall/app-kit/tsconfig.json` | The TypeScript base | `extends` |
 | `.github/workflows/worker.yml` | The gate, a deploy dry run, D1 migrations and the deploy on `main`; the optional standalone image | `uses:` at the same tag, written by sync |
 | `app-kit sync` / `app-kit check` | Writes the shared blocks of `AGENTS.md` and `CLAUDE.md` and the shared files; reports drift | A package script, and a test in each app |
@@ -97,7 +97,7 @@ other projects):
 4. Add `app-kit.json` in the app's directory: `permissions.allow` for entries beyond the shared
    list, and `ci` with at least `app`. The workflow runs `verify:full`, `deploy:check`,
    `migrate:remote` and `deploy:prebuilt` ([docs/app-standard.md](docs/app-standard.md#build-and-ci));
-   `"deploy": false` runs only the gate. `"image": true` adds the standalone image jobs.
+   `"deploy": false` runs only the gate, and `deploy:check` when the app has it. `"image": true` adds the standalone image jobs.
    `"variables"` passes values the app's `cloudflare.config.ts` reads, such as
    `{ "DATABASE_ID": "${{ vars.DATABASE_ID }}" }`. Remove or rename the app's previous CI
    workflow before syncing: sync refuses to overwrite a workflow it did not write at its own

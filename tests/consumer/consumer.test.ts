@@ -134,14 +134,28 @@ beforeAll(async () => {
   await write(
     "vite.config.ts",
     [
-      'import { fmt, lint } from "@axelekwall/app-kit/vite-plus"',
-      'import { defineConfig } from "vite-plus"',
+      'import { rmSync } from "node:fs"',
+      'import { join } from "node:path"',
       "",
-      "export default defineConfig({",
+      'import { fmt, lint, workerPlugins } from "@axelekwall/app-kit/vite-plus"',
+      'import { defineConfig, type Plugin } from "vite-plus"',
+      "",
+      "// Does what @cloudflare/vite-plugin does to its output when a config resolves as a build.",
+      "const cloudflare = (): Plugin => ({",
+      '  name: "cloudflare-stand-in",',
+      "  configResolved(config) {",
+      '    if (config.command === "build") {',
+      '      rmSync(join(config.root, ".cloudflare/output"), { recursive: true, force: true })',
+      "    }",
+      "  },",
+      "})",
+      "",
+      "export default defineConfig((env) => ({",
       "  fmt,",
       "  lint,",
+      "  plugins: workerPlugins(env, () => [cloudflare()]),",
       '  test: { include: ["tests/**/*.test.ts"], server: { deps: { inline: ["@axelekwall/app-kit"] } } },',
-      "})",
+      "}))",
       "",
     ].join("\n"),
   )
@@ -294,6 +308,26 @@ describe("the built package in an app", () => {
     expect(await readFile(entry, "utf8")).toMatch(/from "@cloudflare\/vitest-plugin"/)
     const types = await readFile(entry.replace(/\.mjs$/, ".d.mts"), "utf8")
     expect(types).toContain("d1TestMigrations")
+  })
+
+  test("keeps the Worker build through vp check, with the plugin only in the build", async () => {
+    const output = join(app, ".cloudflare/output/v1/config.json")
+    await write(".cloudflare/output/v1/config.json", "{}\n")
+    await write("index.html", "<!doctype html>\n<title>consumer</title>\n")
+    try {
+      // vp check loads vite.config.ts as a build in development mode, as Oxlint and Oxfmt do.
+      const check = run(VP, ["check", "src"], app)
+      expect(check.code, check.output).toBe(0)
+      expect((await stat(output)).isFile()).toBe(true)
+      // The production build is where the gate lets the plugin in, and it empties the output.
+      const build = run(VP, ["build"], app)
+      expect(build.code, build.output).toBe(0)
+      await expect(stat(output)).rejects.toThrow("ENOENT")
+    } finally {
+      for (const path of [".cloudflare", "dist", "index.html"]) {
+        await rm(join(app, path), { recursive: true, force: true })
+      }
+    }
   })
 
   test("formats to the shared Vite+ configuration", async () => {
