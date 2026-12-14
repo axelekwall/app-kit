@@ -113,7 +113,7 @@ export function describeDatabaseContract(
         [
           "describeDatabaseContract: Vitest has no runner state for this suite. Check, in order:",
           '- the `test` block of vite.config.ts has `server: { deps: { inline: ["@axelekwall/app-kit"] } }`;',
-          "- `pnpm why vitest` shows one Vitest: the catalog's `vite` must be the `@voidzero-dev/vite-plus-core` that its `vite-plus` depends on (`pnpm view vite-plus@<version> dependencies.vite`);",
+          '- `pnpm why vitest` shows one Vitest: the catalog\'s `vite` must be the `@voidzero-dev/vite-plus-core` that its `vite-plus` depends on (`pnpm view vite-plus@<version> dependencies.vite`), and the `vite@*` override `"catalog:"`;',
           "- `vp test` runs the project's own vite-plus: run it through `vp run`, not a global vite-plus installed from npm.",
         ].join("\n"),
         { cause: error },

@@ -19,6 +19,7 @@ besides bumping the version and running the install and `kit:sync`.
 
 - In `pnpm-workspace.yaml`, set the catalog's `vite-plus` to `1.10.0` and its `vite` to
   `npm:@voidzero-dev/vite-plus-core@8.4.2000` in the same change, then `pnpm install`.
+  The `vite@*` override must be `"catalog:"`, as app-kit's is, not a version of its own.
   `pnpm why vitest` should show one Vitest. A later bump moves both: the core is
   `pnpm view vite-plus@<version> dependencies.vite`. A Dependabot pull request that bumps
   `vite-plus` alone leaves the core behind and fails the workerd tests.
