@@ -11,6 +11,9 @@ besides bumping the version and running the install and `kit:sync`.
   and 1.10.0 work; what broke the workerd tests (wowget#109) was a catalog whose `vite` stayed
   at the core of 1.8.0. pnpm then installs two instances of Vitest 5.1.2: `vp test` sets the
   runner up in vite-plus's, and the Cloudflare plugin loads the test files against the other.
+- **`describeDatabaseContract`'s error** for Vitest without runner state names all three
+  causes: app-kit not inlined, two Vitest instances, or a global vite-plus from npm running its
+  own Vitest.
 
 ### Upgrade
 

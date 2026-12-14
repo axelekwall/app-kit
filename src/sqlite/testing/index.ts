@@ -104,11 +104,18 @@ export function describeDatabaseContract(
   try {
     describeSuite(name, create)
   } catch (error) {
-    // A Vitest that loads this module from node_modules, outside its own module graph, has no
-    // runner state for it; this is the error that gives.
+    // This module reached a Vitest instance with no runner state. Either Vitest loaded it from
+    // node_modules, outside its own module graph, or the runner was set up in another Vitest
+    // instance than the one this module imports: two peer variants installed, or a global
+    // vite-plus running its own Vitest.
     if (error instanceof TypeError && error.message.includes("reading 'config'")) {
       throw new Error(
-        'describeDatabaseContract: add `server: { deps: { inline: ["@axelekwall/app-kit"] } }` to the `test` block of vite.config.ts',
+        [
+          "describeDatabaseContract: Vitest has no runner state for this suite. Check, in order:",
+          '- the `test` block of vite.config.ts has `server: { deps: { inline: ["@axelekwall/app-kit"] } }`;',
+          "- `pnpm why vitest` shows one Vitest: the catalog's `vite` must be the `@voidzero-dev/vite-plus-core` that its `vite-plus` depends on (`pnpm view vite-plus@<version> dependencies.vite`);",
+          "- `vp test` runs the project's own vite-plus: run it through `vp run`, not a global vite-plus installed from npm.",
+        ].join("\n"),
         { cause: error },
       )
     }
