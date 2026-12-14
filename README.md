@@ -113,7 +113,8 @@ other projects):
 7. With a `github-actions` entry in `.github/dependabot.yml`, ignore `axelekwall/app-kit*`
    there, and `@axelekwall/app-kit` in the npm entry. Sync writes the reusable workflow's tag
    from the installed package, so a Dependabot bump of the workflow or of the dependency alone
-   fails the drift test.
+   fails the drift test. Ignore `vite-plus` in the npm entry too: Dependabot cannot move the
+   catalog's `vite` core with it, and a bump of `vite-plus` alone fails the workerd tests (D33).
 8. `vp run kit:sync`, then `vp run verify:full`. Review the diff: the sync replaces the blocks
    and managed files whole.
 

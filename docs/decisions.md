@@ -870,7 +870,6 @@ Kit 0.x's flat files, or one that also moved the folder, passed without `--squas
 - **A move alone passes.** Names are relative to the folder, as `cf` records them, so the same
   migrations with the same SQL compare equal.
 
-
 ## D33 — vite-plus 1.10.0, with the catalog's core moved in step
 
 **Date:** 2026-12-14 · **Status:** accepted-by-default
@@ -900,7 +899,8 @@ vite-plus 1.9.0 and 1.10.0 seemed to break the workerd tests: wowget#109 (Depend
   workerd tests fail with the same errors even at the same version (1.10.0 global and local).
   `vp run test` and `./node_modules/.bin/vp` pass. That is machine configuration, outside the
   repositories; the contract suite's error names it.
-- **No guard test in this change.** A check in the managed `tests/toolchain.test.ts` that the
-  catalog's `vite` is the core of the installed `vite-plus` would turn a Dependabot bump into a
-  clear failure in every app, but it changes a managed file for every app and is left to the
-  owner.
+- **A guard in app-kit, not yet in the apps.** `tests/peer-dependencies.test.ts`, app-kit's own,
+  holds the catalog's `vite` to the core the installed `vite-plus` depends on. The same check in
+  the managed `tests/toolchain.test.ts` would turn a Dependabot bump into a clear failure in
+  every app, but it changes a managed file for every app and is left to the owner. Until then an
+  app's Dependabot ignores `vite-plus`, which it cannot bump together with the core alias.
