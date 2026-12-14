@@ -903,4 +903,4 @@ vite-plus 1.9.0 and 1.10.0 seemed to break the workerd tests: wowget#109 (Depend
   holds the catalog's `vite` to the core the installed `vite-plus` depends on. The same check in
   the managed `tests/toolchain.test.ts` would turn a Dependabot bump into a clear failure in
   every app, but it changes a managed file for every app and is left to the owner. Until then an
-  app's Dependabot ignores `vite-plus`, which it cannot bump together with the core alias.
+  app's Dependabot ignores `vite-plus`: in wowget#109 it bumped `vite-plus` and left the core alias.

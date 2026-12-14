@@ -23,6 +23,7 @@ besides bumping the version and running the install and `kit:sync`.
   `pnpm why vitest` should show one Vitest. A later bump moves both: the core is
   `pnpm view vite-plus@<version> dependencies.vite`. A Dependabot pull request that bumps
   `vite-plus` alone leaves the core behind and fails the workerd tests.
+- With a Dependabot npm entry, add `vite-plus` to its `ignore` list and bump the pair by hand.
 - vite-plus 1.10.0 brings Oxlint 1.97 and Oxfmt 0.82. Oxfmt formats a negated multi-line
   condition as `if (!(`, which `vp check --fix` applies. Oxlint's
   `typescript/no-meaningless-void-operator` warns on `void` before an expression that is not a
