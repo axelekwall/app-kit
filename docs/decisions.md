@@ -750,7 +750,9 @@ Inside D20, for `worker.yml`:
   database is named in one place, the app's `package.json`, and `cf` is the app's. It runs
   `app-kit check-foreign-keys <database>`, which asks through `cf d1 query --batch`, the form
   the remote check used, and fails closed: a non-zero exit, output that is not one
-  `{ results, success: true }`, or any row fails the job.
+  `{ results, success: true }`, or any row fails the job. Since 0.3.1 the argument is the
+  database's id, read from a repository variable, as `cf` 1.0.0-rc.6 refuses names (the app
+  standard's Build and CI).
 - **app-kit's own `verify` runs the check on its fixture migrations**, so its CI exercises the
   pull-request path, in the `worker / verify` job (the required `verify` job sets no base). A
   change to those fixtures needs the label too. The post-apply check has not run against D1; its first run is an app's

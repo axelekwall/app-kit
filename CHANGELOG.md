@@ -22,6 +22,9 @@ Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0
   0.x's flat `<dir>/*.sql` files, and, when the folder holds no migrations on the base, those of
   a migrations folder that has since left the app. Squashing either away now needs `--squash`
   (the `squash-migrations` label in CI), and editing a flat migration is refused.
+- **`<database-id>`** (#46): the app standard's `migrate:remote` and `migrate:check`, and
+  `check-foreign-keys`' usage, take the D1 database's id, since `cf` 1.0.0-rc.6 refuses a name.
+  The standard shows the id passed through `ci.variables`.
 
 ### Upgrade
 
@@ -32,6 +35,8 @@ Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0
   a config function: `defineConfig((env) => ({ plugins: [...workerPlugins(env, () =>
   [cloudflare()])] }))`. An app with a gate of its own can keep it, but one that allows only
   `production` builds no Worker in another mode, such as `cf build --mode staging`.
+- **An app whose `migrate:remote` or `migrate:check` names its database** passes the id
+  instead, from a repository variable through `ci.variables` (the app standard's Build and CI).
 - **An app with deploys off and a `deploy:check` script** now has it run on every pull request,
   so its `verify:full` must build the Worker first. An app without the script is unchanged.
 

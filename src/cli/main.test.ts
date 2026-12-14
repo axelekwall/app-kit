@@ -52,7 +52,7 @@ describe("the app-kit command", () => {
     const result = appKit("update")
     expect(result.code).toBe(2)
     expect(result.stderr).toBe(
-      "Usage: app-kit <sync|check>\n       app-kit check-migrations [--dir <folder>] [--base <ref>] [--squash] [--rows <file>]\n       app-kit check-foreign-keys <database>\n       app-kit d1-data push <file> <database-id> | app-kit d1-data pull <database-id> <file>\n",
+      "Usage: app-kit <sync|check>\n       app-kit check-migrations [--dir <folder>] [--base <ref>] [--squash] [--rows <file>]\n       app-kit check-foreign-keys <database-id>\n       app-kit d1-data push <file> <database-id> | app-kit d1-data pull <database-id> <file>\n",
     )
   })
 })
