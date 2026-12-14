@@ -133,7 +133,7 @@ export function authRoutes({
       expiresAt: expiry.days === null ? null : new Date(now().getTime() + expiry.days * DAY_MS),
     })
     if (!created.ok) return showAccess(c, { problem: created.problem }, 400)
-    const link = `${publicUrl.origin}/login#key=${created.key}`
+    const link = scopes.opensSession(scope) ? `${publicUrl.origin}/login#key=${created.key}` : null
     return showAccess(c, { created: { name: name.trim(), key: created.key, link } }, 201)
   })
 

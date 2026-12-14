@@ -95,7 +95,8 @@ export interface Principal<S extends string = string> {
   readonly sessionId: string | null
 }
 
-export type KeyStatus = "active" | "expired" | "revoked" | "inactive"
+/** `disabled`: the key's scope is no longer one of the app's, so it authenticates nothing. */
+export type KeyStatus = "active" | "expired" | "revoked" | "inactive" | "disabled"
 
 export interface KeyRow {
   readonly id: string
@@ -194,6 +195,7 @@ export function createAuthStore({
     if (row.masterFingerprint !== fingerprint) return "inactive"
     if (row.revokedAt !== null) return "revoked"
     if (row.expiresAt !== null && row.expiresAt <= at) return "expired"
+    if (!scopes.has(row.scope)) return "disabled"
     return "active"
   }
 

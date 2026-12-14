@@ -38,6 +38,12 @@ export interface AuthOptions<S extends string = never> {
    * Bearer-only. Checked here; a bad table throws.
    */
   readonly scopes?: AppScopes<S>
+  /**
+   * Path prefixes that need credentials besides `/api` and `/mcp`, such as
+   * `/peer`. Every rule of an app scope lies inside one of them, so removing a
+   * scope never makes a path public.
+   */
+  readonly protect?: readonly string[]
   /** The clock. Defaults to the system's. */
   readonly now?: () => Date
 }
@@ -58,7 +64,7 @@ export async function createAuth<S extends string = never>(
   options: AuthOptions<S>,
 ): Promise<Auth<S>> {
   const keyPrefix = keyPrefixOf(options.app)
-  const scopes = scopeSet(options.scopes)
+  const scopes = scopeSet(options.scopes, options.protect)
   const now = options.now ?? (() => new Date())
   const title = options.title ?? options.app
   const keys = await deriveAuthKeys(options.masterKey)
@@ -95,8 +101,11 @@ export interface IssuedKey {
   readonly key: string
   /** The start of the key, which the Access page shows. */
   readonly prefix: string
-  /** `<PUBLIC_URL>/login#key=…`: the key is in the fragment, which never reaches a server. */
-  readonly link: string
+  /**
+   * `<PUBLIC_URL>/login#key=…`: the key is in the fragment, which never
+   * reaches a server. Null for a key with an app scope, which is Bearer-only.
+   */
+  readonly link: string | null
 }
 
 export type IssueKeyResult =
@@ -114,7 +123,10 @@ export async function issueKey<S extends string>(
 ): Promise<IssueKeyResult> {
   const created = await auth.store.createKey(input)
   if (!created.ok) return created
-  return { ...created, link: `${auth.publicUrl.origin}/login#key=${created.key}` }
+  const link = auth.scopes.opensSession(input.scope)
+    ? `${auth.publicUrl.origin}/login#key=${created.key}`
+    : null
+  return { ...created, link }
 }
 
 /**
@@ -128,7 +140,10 @@ export function revokeKey<S extends string>(auth: Auth<S>, id: string): Promise<
 
 /**
  * Middleware for an app route that manages keys: it lets through only a
- * session opened with the master key. A Bearer key, whatever its scope, and a
+ * session opened with the master key. Put it on unsafe methods (`POST`,
+ * `DELETE`) only: the CSRF check covers those, and the session cookie is
+ * `SameSite=Lax`, so a `GET` route that changes keys could be reached from
+ * another site's link. A Bearer key, whatever its scope, and a
  * session opened with an issued key get 403; no credentials get 401. It needs
  * `useAuth` before it: without the auth module's principal, it refuses.
  */

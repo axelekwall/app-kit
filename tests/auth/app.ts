@@ -30,7 +30,7 @@ export const PUBLIC: URL = new URL("https://app.example.test")
 /** The app's name: issued keys start with `test_`. */
 export const APP = "test"
 
-export type TestScope = "peer" | "hook"
+export type TestScope = "peer" | "hook" | "keys"
 
 /** The app's own scopes, when a test asks for them. */
 export const SCOPES: AppScopes<TestScope> = {
@@ -39,7 +39,12 @@ export const SCOPES: AppScopes<TestScope> = {
     { methods: ["POST"], path: "/hooks/release" },
     { methods: ["GET"], path: "/api/releases/*" },
   ],
+  // Reaches the app's key route, so the guard is what refuses it.
+  keys: [{ methods: ["POST"], path: "/api/keys" }],
 }
+
+/** The prefixes outside `/api` that the app's scopes need protected. */
+export const PROTECT: readonly string[] = ["/peer", "/hooks"]
 
 export interface AuthTestApp {
   readonly app: Hono<AuthEnv>
@@ -74,7 +79,7 @@ export async function authTestApp(
     app: APP,
     title: "Test App",
     now,
-    ...(options.scopes === true ? { scopes: SCOPES } : {}),
+    ...(options.scopes === true ? { scopes: SCOPES, protect: PROTECT } : {}),
   })
   const store = auth.store
   const log = options.log ?? (() => {})

@@ -27,7 +27,8 @@ export const EXPIRY_CHOICES: readonly {
 export interface NewKeyShown {
   readonly name: string
   readonly key: string
-  readonly link: string
+  /** The sign-in link, or null for a Bearer-only key, which cannot sign a browser in. */
+  readonly link: string | null
 }
 
 export interface AccessPageProps {
@@ -128,7 +129,9 @@ export function AccessPage(props: AccessPageProps): Rendered {
                   <td>{key.expiresAt === null ? "never" : formatInstant(key.expiresAt)}</td>
                   <td class={`status-${key.status}`}>{key.status}</td>
                   <td>
-                    {key.status === "active" || key.status === "expired" ? (
+                    {key.status === "active" ||
+                    key.status === "expired" ||
+                    key.status === "disabled" ? (
                       <form class="inline" method="post" action={`/access/keys/${key.id}/revoke`}>
                         <button class="danger" type="submit">
                           Revoke
@@ -220,16 +223,25 @@ function IssuedKey(props: NewKeyShown) {
           Key
           <input class="secret" id="issued-key" readonly value={props.key} />
         </label>
-        <label style="margin-top: 0.75rem">
-          Sign-in link
-          <input class="secret" id="issued-link" readonly value={props.link} />
-        </label>
-        <p class="muted" style="margin-top: 0.75rem">
-          Opening the link signs that browser in with this key. Use the key as{" "}
-          <code>Authorization: Bearer</code> from scripts and MCP clients.
-        </p>
+        {props.link === null ? (
+          <p class="muted" style="margin-top: 0.75rem">
+            Its scope is Bearer only: use the key as <code>Authorization: Bearer</code>. It cannot
+            sign a browser in.
+          </p>
+        ) : (
+          <>
+            <label style="margin-top: 0.75rem">
+              Sign-in link
+              <input class="secret" id="issued-link" readonly value={props.link} />
+            </label>
+            <p class="muted" style="margin-top: 0.75rem">
+              Opening the link signs that browser in with this key. Use the key as{" "}
+              <code>Authorization: Bearer</code> from scripts and MCP clients.
+            </p>
+          </>
+        )}
       </div>
-      <QrCode text={props.link} />
+      {props.link === null ? null : <QrCode text={props.link} />}
     </section>
   )
 }

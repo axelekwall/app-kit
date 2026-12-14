@@ -10,8 +10,10 @@
  * - An app's own scopes are a table of rules, passed to `createAuth` as data.
  *   A rule is a set of methods and a path, exact or with a trailing `/*`; no
  *   regular expressions. A key with an app scope is Bearer-only: it cannot
- *   open a session. The paths an app scope names need credentials, like
- *   `/api` and `/mcp`.
+ *   open a session.
+ * - The paths that need credentials are `/api`, `/mcp` and the prefixes the
+ *   app lists in `protect`. Every rule of an app scope lies inside them, so
+ *   removing a scope disables its keys and never makes a path public.
  */
 
 export const BUILT_IN_SCOPES = ["read", "write"] as const
@@ -43,14 +45,16 @@ export interface ScopeSet {
   readonly opensSession: (name: string) => boolean
   /** Whether a key with this scope may send `method` to `path`. */
   readonly allows: (name: string, method: string, path: string) => boolean
-  /** Whether an app scope names `path`, so that it needs credentials. */
-  readonly covers: (path: string) => boolean
+  /** Whether `path` needs credentials: `/api`, `/mcp` or a prefix the app protects. */
+  readonly protects: (path: string) => boolean
   /** The rules of an app scope as text, such as `GET /peer/v1/*`; empty for a built-in one. */
   readonly describe: (name: string) => string
 }
 
 /** The paths of the auth module itself, which no app scope may name. */
 const RESERVED = ["/login", "/logout", "/access"]
+/** The prefixes that always need credentials. */
+const PROTECTED = ["/api", "/mcp"]
 const RESERVED_NAMES = new Set<string>([...BUILT_IN_SCOPES, "master"])
 const NAME = /^[a-z][a-z0-9-]{0,63}$/
 /** Plain segments, optionally ending in `/*`; `.` and `..` are refused separately. */
@@ -89,9 +93,34 @@ function ruleAllows(rule: CheckedRule, method: string, path: string): boolean {
   return methodAllowed && ruleCovers(rule, path)
 }
 
-/** Every problem with an app's scope table, each naming the scope and the rule. */
-export function scopeTableProblems(scopes: AppScopes<string>): string[] {
+function plainPath(path: string): boolean {
+  return (
+    path !== "" &&
+    PATH.test(path) &&
+    !path.endsWith("/*") &&
+    !path.split("/").some((segment) => segment === "." || segment === "..")
+  )
+}
+
+/**
+ * Every problem with an app's scope table and the prefixes it protects, each
+ * naming the scope and the rule.
+ */
+export function scopeTableProblems(
+  scopes: AppScopes<string>,
+  protect: readonly string[] = [],
+): string[] {
   const problems: string[] = []
+  for (const path of protect) {
+    if (!plainPath(path)) {
+      problems.push(
+        `protect ${JSON.stringify(path)}: a prefix is a path of plain segments, such as /peer.`,
+      )
+    } else if (RESERVED.some((reserved) => under(path, reserved) || under(reserved, path))) {
+      problems.push(`protect ${path}: it reaches the auth module's own paths.`)
+    }
+  }
+  const prefixes = [...PROTECTED, ...protect]
   for (const [name, rules] of Object.entries(scopes)) {
     if (!NAME.test(name)) {
       problems.push(
@@ -127,6 +156,10 @@ export function scopeTableProblems(scopes: AppScopes<string>): string[] {
       )
       if (reserved !== undefined) {
         problems.push(`${label}: no app scope may name ${reserved}, which is the auth module's.`)
+      } else if (!prefixes.some((prefix) => under(base, prefix))) {
+        problems.push(
+          `${label}: the path is outside /api, /mcp and the protected prefixes; add its prefix to protect.`,
+        )
       }
     }
   }
@@ -134,8 +167,11 @@ export function scopeTableProblems(scopes: AppScopes<string>): string[] {
 }
 
 /** The scope set of an app. Throws for a table `scopeTableProblems` finds fault with. */
-export function scopeSet(scopes: AppScopes<string> = {}): ScopeSet {
-  const problems = scopeTableProblems(scopes)
+export function scopeSet(
+  scopes: AppScopes<string> = {},
+  protect: readonly string[] = [],
+): ScopeSet {
+  const problems = scopeTableProblems(scopes, protect)
   if (problems.length > 0) {
     throw new RangeError(`The app's scopes are not valid:\n  ${problems.join("\n  ")}`)
   }
@@ -152,7 +188,7 @@ export function scopeSet(scopes: AppScopes<string> = {}): ScopeSet {
     )
     texts.set(name, rules.map((rule) => `${rule.methods.join(", ")} ${rule.path}`).join("; "))
   }
-  const allRules = [...own.values()].flat()
+  const prefixes = [...PROTECTED, ...protect]
   return {
     names: [...BUILT_IN_SCOPES, ...own.keys()],
     has: (name) => isBuiltInScope(name) || own.has(name),
@@ -161,7 +197,7 @@ export function scopeSet(scopes: AppScopes<string> = {}): ScopeSet {
       isBuiltInScope(name)
         ? BUILT_IN_RULES[name](method, path)
         : (own.get(name)?.some((rule) => ruleAllows(rule, method, path)) ?? false),
-    covers: (path) => allRules.some((rule) => ruleCovers(rule, path)),
+    protects: (path) => prefixes.some((prefix) => under(path, prefix)),
     describe: (name) => texts.get(name) ?? "",
   }
 }

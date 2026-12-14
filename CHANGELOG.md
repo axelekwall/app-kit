@@ -25,9 +25,9 @@ besides bumping the version and running the install and `kit:sync`.
   `errorBody`, and the order they go in before `useAuth` and the app's routes.
 - **`@axelekwall/app-kit/testing`**: `authRequest`, `sessionCookieOf`, `errorCode` and
   `TEST_MASTER_KEY` for tests of routes behind `/auth`.
-- **App scopes as a table of rules** (D35): `createAuth({ scopes })` takes the app's own
-  scopes as data, each a list of `{ methods, path }` rules with an exact path or one ending in
-  `/*`. The names are a typed union; the table is checked at setup; keys with an app scope are
+- **App scopes as a table of rules** (D35): `createAuth({ scopes, protect })` takes the app's
+  own scopes as data, each a list of `{ methods, path }` rules with an exact path or one ending
+  in `/*`, inside `/api`, `/mcp` or a prefix listed in `protect`. The names are a typed union; the table is checked at setup; keys with an app scope are
   Bearer-only, and the Access page offers them.
 - **`issueKey(auth, { name, scope, expiresAt })` and `revokeKey(auth, id)`** (D35), for an app
   route that manages keys, with `requireMaster()` as the guard that route must use.
@@ -83,7 +83,7 @@ besides bumping the version and running the install and `kit:sync`.
 - Delete `src/auth/` and import from `@axelekwall/app-kit/auth`; pass `app: "bikestack"` and
   `title: "BikeStack"`, so its keys, hashes, cookie and pages stay as they are. Its tables
   already exist: copy nothing. Its `access_keys` keeps `CHECK (scope IN ('read', 'write'))`,
-  which is fine until it adds an app scope; the planned `peer` scope then needs a migration
+  which is fine until it adds an app scope; the planned `peer` scope (with `protect: ["/peer"]`) then needs a migration
   that rebuilds `access_keys` without that check, as `migrations/auth/` has it.
 - Its Host check and frame policy can come from `@axelekwall/app-kit/server`; its `/healthz`,
   request log and body limits for its own routes stay its own.
@@ -98,7 +98,8 @@ besides bumping the version and running the install and `kit:sync`.
 - `createAuth({ app: "wowget", … })`, with the admin's `PUBLIC_URL` and its `MASTER_KEY` secret.
 - The release workflow publishes with an issued key: either `write`, or an app scope that
   allows only the publish route, such as
-  `scopes: { release: [{ methods: ["POST"], path: "<the publish route>" }] }`, issued on the
+  `scopes: { release: [{ methods: ["POST"], path: "/api/<the publish route>" }] }` (or a route
+  outside `/api` with its prefix in `protect`), issued on the
   Access page, so it can be revoked and rotated there.
 
 **homeflow's hosted mode:**

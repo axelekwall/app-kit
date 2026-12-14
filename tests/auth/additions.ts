@@ -5,18 +5,28 @@
  */
 
 import { sql } from "drizzle-orm"
+import { Hono } from "hono"
 import { describe, expect, test } from "vite-plus/test"
 
-import { createAuth, TOUCH_INTERVAL_MS } from "../../src/auth/index.ts"
+import { type AuthEnv, createAuth, TOUCH_INTERVAL_MS, useAuth } from "../../src/auth/index.ts"
 import type { AppDatabase } from "../../src/sqlite/index.ts"
 import { errorCode, sessionCookieOf } from "../../src/testing/auth.ts"
-import { APP, authTestApp, MASTER, PUBLIC, request } from "./app.ts"
+import {
+  APP,
+  authTestApp,
+  MASTER,
+  PUBLIC,
+  PROTECT,
+  request,
+  SCOPES,
+  type TestScope,
+} from "./app.ts"
 
 /** The additions' tests, on the database `database()` gives for the current test. */
 export function additionsTests(database: () => Promise<AppDatabase>): void {
   async function setup() {
     const test = await authTestApp(await database(), { scopes: true })
-    const appKey = async (scope: "peer" | "hook", name = `${scope}-key`) => {
+    const appKey = async (scope: TestScope, name = `${scope}-key`) => {
       const created = await test.store.createKey({ name, scope, expiresAt: null })
       if (!created.ok) throw new Error(created.problem)
       return created
@@ -64,6 +74,7 @@ export function additionsTests(database: () => Promise<AppDatabase>): void {
         app.fetch(request(path, { method, bearer: hook }))
       expect((await send("/hooks/release", "POST")).status).toBe(200)
       expect((await send("/hooks/release", "GET")).status).toBe(403)
+      expect((await send("/hooks/release/x", "POST")).status).toBe(403)
       expect((await send("/api/releases/latest", "GET")).status).toBe(200)
       expect((await send("/api/status", "GET")).status).toBe(403)
     })
@@ -104,8 +115,41 @@ export function additionsTests(database: () => Promise<AppDatabase>): void {
         form("/access/keys", cookie, { name: "other-instance", scope: "peer", expires: "never" }),
       )
       expect(created.status).toBe(201)
-      const key = /value="(test_[A-Za-z0-9_-]{43})"/.exec(await created.text())?.[1] ?? ""
+      const html = await created.text()
+      const key = /value="(test_[A-Za-z0-9_-]{43})"/.exec(html)?.[1] ?? ""
       expect((await app.fetch(request("/peer/v1/status", { bearer: key }))).status).toBe(200)
+      // Bearer only: no sign-in link and no QR code for it.
+      expect(html).not.toContain("#key=")
+      expect(html).not.toContain("<svg")
+      expect(html).toContain("Its scope is Bearer only")
+    })
+
+    test("removed from the table, disable their keys and leave their paths protected", async () => {
+      const db = await database()
+      const before = await authTestApp(db, { scopes: true })
+      const peer = await before.store.createKey({ name: "peer", scope: "peer", expiresAt: null })
+      if (!peer.ok) throw new Error(peer.problem)
+      const auth = await createAuth({
+        db,
+        masterKey: MASTER,
+        publicUrl: PUBLIC,
+        app: APP,
+        scopes: { hook: SCOPES.hook },
+        protect: PROTECT,
+      })
+      expect(await auth.store.authenticateBearer(peer.key)).toBeNull()
+      expect((await auth.store.listKeys())[0]?.status).toBe("disabled")
+      const app = new Hono<AuthEnv>()
+      useAuth(app, auth)
+      app.get("/peer/v1/status", (c) => c.json({ reached: true }))
+      expect((await app.fetch(request("/peer/v1/status"))).status).toBe(401)
+    })
+
+    test("must lie inside /api, /mcp or a protected prefix", async () => {
+      const db = await database()
+      await expect(
+        createAuth({ db, masterKey: MASTER, publicUrl: PUBLIC, app: APP, scopes: SCOPES }),
+      ).rejects.toThrow("add its prefix to protect")
     })
 
     test("a table with a bad rule is refused when auth is set up", async () => {
@@ -142,12 +186,14 @@ export function additionsTests(database: () => Promise<AppDatabase>): void {
       }
       expect(body.key).toMatch(/^test_[A-Za-z0-9_-]{43}$/)
       expect(body.link).toBe(`${PUBLIC.origin}/login#key=${body.key}`)
+      const bearerOnly = await app.fetch(form("/api/keys", cookie, { name: "peer", scope: "peer" }))
+      expect(await bearerOnly.json()).toMatchObject({ ok: true, link: null })
       expect(body.key.startsWith(body.prefix)).toBe(true)
 
       const rows = await (
         await database()
       ).all<Record<string, unknown>>(sql`SELECT * FROM access_keys`)
-      expect(rows).toHaveLength(1)
+      expect(rows).toHaveLength(2)
       expect(JSON.stringify(rows)).not.toContain(body.key.slice("test_".length))
       expect(JSON.stringify(await store.listKeys())).not.toContain(body.key)
       const page = await (await app.fetch(request("/access", { cookie }))).text()
@@ -177,7 +223,8 @@ export function additionsTests(database: () => Promise<AppDatabase>): void {
       const bySession = await app.fetch(form("/api/keys", browser ?? "", fields))
       expect(bySession.status).toBe(403)
       expect(await errorCode(bySession)).toBe("forbidden")
-      for (const bearer of [writer.key, (await appKey("hook")).key]) {
+      // The `keys` scope's rule reaches the route, so the guard is what refuses it.
+      for (const bearer of [writer.key, (await appKey("keys")).key]) {
         const byBearer = await app.fetch(
           request("/api/keys", { method: "POST", bearer, body: new URLSearchParams(fields) }),
         )

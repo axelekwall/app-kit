@@ -8,7 +8,7 @@
  * | `/login` | anyone: the sign-in page and its form |
  * | `/logout` | any session |
  * | `/access` | a session opened with the master key (key management) |
- * | `/api/*`, `/mcp/*`, and the paths the app's scopes name | the master key's session, or a key whose scope allows the method and path |
+ * | `/api/*`, `/mcp/*`, and the prefixes the app protects | the master key's session, or a key whose scope allows the method and path |
  * | anything else | anyone: the SPA's files and shell, which hold no data |
  *
  * `/healthz` is answered before the auth module (`/server`, "Order matters").
@@ -25,7 +25,7 @@ export function routeClass(path: string, scopes: ScopeSet): RouteClass {
   if (under(path, "/login")) return "public"
   if (under(path, "/logout")) return "session"
   if (under(path, "/access")) return "master"
-  if (under(path, "/api") || under(path, "/mcp") || scopes.covers(path)) return "scoped"
+  if (scopes.protects(path)) return "scoped"
   return "public"
 }
 

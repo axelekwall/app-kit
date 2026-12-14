@@ -50,7 +50,7 @@ th { font-weight: 600; color: var(--muted); }
 code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em; }
 .status-active { color: var(--ok); }
 .status-revoked, .status-expired { color: var(--danger); }
-.status-inactive { color: var(--muted); }
+.status-inactive, .status-disabled { color: var(--muted); }
 .issued { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) auto; align-items: start; border-color: var(--accent); }
 .issued svg { width: 12rem; height: 12rem; display: block; }
 @media (max-width: 40rem) { .issued { grid-template-columns: 1fr; } }

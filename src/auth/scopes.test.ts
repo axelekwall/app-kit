@@ -1,6 +1,15 @@
 import { describe, expect, test } from "vite-plus/test"
 
-import { type AppScopes, scopeSet, scopeTableProblems } from "./scopes.ts"
+import {
+  type AppScopes,
+  scopeSet as withPrefixes,
+  scopeTableProblems as problemsOf,
+} from "./scopes.ts"
+
+/** The table with `/peer`, `/hooks` and `/x` protected, as most tests here need. */
+const PROTECT = ["/peer", "/hooks", "/x", "/a-b"]
+const scopeTableProblems = (scopes: AppScopes<string>) => problemsOf(scopes, PROTECT)
+const scopeSet = (scopes: AppScopes<string>) => withPrefixes(scopes, PROTECT)
 
 describe("a scope table", () => {
   test("refuses reserved and malformed names", () => {
@@ -46,7 +55,25 @@ describe("a scope table", () => {
       expect(problems, path).toHaveLength(1)
       expect(problems[0]).toContain("no app scope may name")
     }
-    expect(scopeTableProblems({ peer: [{ methods: ["GET"], path: "/accessories/*" }] })).toEqual([])
+    expect(
+      problemsOf({ peer: [{ methods: ["GET"], path: "/accessories/*" }] }, ["/accessories"]),
+    ).toEqual([])
+  })
+
+  test("refuses a rule outside /api, /mcp and the protected prefixes, and bad prefixes", () => {
+    expect(problemsOf({ peer: [{ methods: ["GET"], path: "/api/peer/*" }] })).toEqual([])
+    expect(problemsOf({ peer: [{ methods: ["GET"], path: "/peer/v1/*" }] })[0]).toContain(
+      "add its prefix to protect",
+    )
+    for (const prefix of ["/", "/*", "/acc/../access", "/access", "peer"]) {
+      expect(problemsOf({}, [prefix]), prefix).toHaveLength(1)
+    }
+  })
+
+  test("protects /api, /mcp and its prefixes, whatever the scopes", () => {
+    const set = withPrefixes({}, ["/peer"])
+    expect(["/api", "/mcp/x", "/peer/v2"].every(set.protects)).toBe(true)
+    expect(set.protects("/peers")).toBe(false)
   })
 
   test("names every problem when the set is built", () => {
@@ -73,8 +100,6 @@ describe("a scope set", () => {
     expect(scopes.allows("peer", "GET", "/peer/v1")).toBe(true)
     expect(scopes.allows("peer", "GET", "/peer/v1/a/b")).toBe(true)
     expect(scopes.allows("peer", "GET", "/peer/v10")).toBe(false)
-    expect(scopes.covers("/peer/v1/a")).toBe(true)
-    expect(scopes.covers("/peer/v10")).toBe(false)
   })
 
   test("an exact rule allows its path and listed methods only; GET admits HEAD", () => {

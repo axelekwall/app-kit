@@ -982,13 +982,26 @@ inside the owner's decisions of 2026-12-14 on the issue.
   named: names of lowercase letters, digits and hyphens up to 64 characters (the column's
   check), none of `read`, `write` or `master`, at least one rule per scope and one method per
   rule, and no rule that reaches `/login`, `/logout` or `/access` (so `/*` is refused).
-- **The paths the app's scopes name need credentials**, like `/api` and `/mcp`, and answer in
-  JSON. Otherwise a `peer` rule over `/peer/v1/*` would sit on a public path, open to anyone.
-  `read` and `write` reach those paths by their own rules; the master key's session reaches all
-  of them.
+- **The paths that need credentials are `/api`, `/mcp` and the prefixes the app lists in
+  `protect`, and every app-scope rule must lie inside one of them.** The protected paths are
+  kept apart from the grants, so removing a scope disables its keys and never turns its paths
+  public; deriving them from the rules would have. Those paths answer in JSON. `read` and
+  `write` reach them by their own rules; the master key's session reaches all of them.
+- **Outside those paths `c.var.principal` is set, but its scope was not checked**: on a public
+  path the middleware lets every request through and still says who sent it. A handler there
+  that wants a scope checks it, or the app protects the path.
+- **A key with an app scope gets no sign-in link**: the Access page shows the key with Bearer
+  instructions and no QR code, and `issueKey` returns `link: null`. Its status on the Access
+  page is `disabled` once the app no longer has its scope; it can still be revoked.
+- **`requireMaster()` is for unsafe methods.** The CSRF check covers those and the session
+  cookie is `SameSite=Lax`, so a key route on `GET` could be reached from another site's link.
+  The guard does not refuse `GET` itself; the doc comment and the standard say so.
 - **A key whose stored scope the app no longer has authenticates nothing**, and the store
-  refuses to write a scope the app does not have. Removing a scope from the table disables its
-  keys rather than widening them.
+  refuses to write a scope the app does not have.
+- **`useAuth` does not check the app's `AuthEnv` against the auth's scope union.** Apps type
+  their Hono app with `AuthEnv<S>` from the same `S`; a second declaration that drifts is a
+  type error in the app's own handlers at worst, not a hole, since the store refuses unknown
+  scopes at runtime.
 - **`issueKey` and `revokeKey` are functions over the `Auth` that `createAuth` returns**, and
   `issueKey`'s result carries the sign-in link with the key in the fragment, as the Access
   page shows it. Nothing stores or logs the key.

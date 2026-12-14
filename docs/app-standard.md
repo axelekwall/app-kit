@@ -141,11 +141,13 @@ sign-out and the Access page move under it and #18 decides the names.
     another instance. They are a table of rules the app passes to `createAuth` as data: each
     scope is a list of rules, and a rule is a set of methods and a path, exact or ending in
     `/*` (which also matches the path without it). No regular expressions; a rule that names
-    `GET` also allows `HEAD`. Scope names are a typed union. The table is checked at setup: no
-    name of the module's own (`read`, `write`, `master`) and no rule reaching `/login`,
-    `/logout` or `/access`. The paths an app scope names need credentials, like `/api` and
-    `/mcp`. App scopes are Bearer-only and cannot open a session, and the Access page offers
-    them when a key is created.
+    `GET` also allows `HEAD`. Scope names are a typed union. Paths needing credentials are
+    `/api`, `/mcp` and the prefixes the app passes as `protect`, and every rule lies inside
+    them, so removing a scope never makes a path public. The table is checked at setup: no name
+    of the module's own (`read`, `write`, `master`) and no rule reaching `/login`, `/logout` or
+    `/access`. App scopes are Bearer-only and cannot open a session; the Access page offers them
+    when a key is created, shows such a key without a sign-in link, and marks a key `disabled`
+    once its scope is gone.
 - **Creating a key:** the app shows it once, as text, as a sign-in link
   (`<PUBLIC_URL>/login#key=…`) and as a QR code. The key is in the URL fragment, so it never
   reaches a server log. The sign-in page posts it and then removes it from the address bar.
@@ -153,9 +155,11 @@ sign-out and the Access page move under it and #18 decides the names.
 - **From the app's own code:** `issueKey` and `revokeKey` do what the Access page does, for an
   app route that manages keys. Such a route sits behind `requireMaster()`, which lets through
   only a session opened with the master key. There is no HTTP endpoint for creating keys
-  beyond the Access page.
+  beyond the Access page. Key routes use unsafe methods (`POST`, `DELETE`), which the CSRF
+  check covers.
 - **In handlers:** `c.var.principal` is who the request is from: the key's id, name and scope,
-  or the master key, and the session when there is one.
+  or the master key, and the session when there is one. Its scope is checked only on protected
+  paths; on a public path it is who sent the request, nothing more.
 - **Last used** is written at most once a minute per key, and a key used within that minute
   costs no write at all.
 
