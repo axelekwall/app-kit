@@ -42,7 +42,9 @@ Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0
 - **An app whose `migrate:remote` or `migrate:check` names its database** passes the id
   instead, from a repository variable through `ci.variables` (the app standard's Build and CI).
 - **An app with deploys off and a `deploy:check` script** now has it run on every pull request,
-  so its `verify:full` must build the Worker first. An app without the script is unchanged.
+  so its `verify:full` must build the Worker first, and the script must pass with deploys off:
+  a guard that refuses while `ci.deploy` is false belongs on the deploy script, not on
+  `deploy:check`. An app without the script is unchanged.
 
 ## 0.3.0
 
