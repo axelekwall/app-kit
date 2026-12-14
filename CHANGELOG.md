@@ -4,7 +4,7 @@ One section per release, newest first. Versions are SemVer; while in `0.x`, a br
 bumps the minor version. "Upgrade" lists what an app must do when it bumps to that release,
 besides bumping the version and running the install and `kit:sync`.
 
-## Unreleased
+## 0.3.1
 
 Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0.3.1.md`.
 
@@ -30,6 +30,8 @@ Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0
 
 ### Upgrade
 
+- The dependency: the tarball URL becomes
+  `https://github.com/axelekwall/app-kit/releases/download/v0.3.1/app-kit-0.3.1.tgz`.
 - An app that passes `copiesKept: Number.MAX_SAFE_INTEGER` to keep its own files can drop it.
 - After a squash, the copies taken before the old migrations are no longer pruned. Delete them
   by hand once they are not needed.
@@ -40,7 +42,9 @@ Fixes found by the apps' moves to 0.3.0 (#43 to #49). Its plan is `docs/plans/v0
 - **An app whose `migrate:remote` or `migrate:check` names its database** passes the id
   instead, from a repository variable through `ci.variables` (the app standard's Build and CI).
 - **An app with deploys off and a `deploy:check` script** now has it run on every pull request,
-  so its `verify:full` must build the Worker first. An app without the script is unchanged.
+  so its `verify:full` must build the Worker first, and the script must pass with deploys off:
+  a guard that refuses while `ci.deploy` is false belongs on the deploy script, not on
+  `deploy:check`. An app without the script is unchanged.
 
 ## 0.3.0
 

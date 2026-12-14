@@ -34,18 +34,18 @@ tarball, which apps install by URL (D18); npm stays possible later without chang
 
 | Export | Contents | Runs on | Status |
 |---|---|---|---|
-| `/vite-plus` | `fmt` and `lint` for `vite.config.ts` (D14); `workerPlugins` (D31) | Vite+ | 0.2; `workerPlugins` unreleased |
+| `/vite-plus` | `fmt` and `lint` for `vite.config.ts` (D14); `workerPlugins` (D31) | Vite+ | 0.2; `workerPlugins` 0.3.1 |
 | `/tsconfig.json` | The TypeScript base | | 0.1 |
-| `/sync`, `bin: app-kit` | `sync` and `check` (D4, D16); `check-migrations` (#17, D26), `check-foreign-keys` (#17, D28), `d1-data` (#17, D21, D29) | Node | 0.1; `check-migrations` unreleased |
-| `/sqlite` | The database contract: `AppDatabase`, constraint recognition, the revision guard, chunking, the migration order ([#17](https://github.com/axelekwall/app-kit/issues/17), [plan](plans/db-contract.md)) | Workers, Node | Unreleased |
-| `/sqlite/node` | `nodeDatabase`, `readMigrations`, `applyMigrations`, `openDatabase`, `adoptBaseline` (#17) | Node | Unreleased |
-| `/sqlite/d1` | `d1Database` (#17) | Workers | Unreleased |
-| `/sqlite/testing` | `describeDatabaseContract`, the behaviour suite (#17) | Workers, Node (Vitest) | Unreleased |
-| `/sqlite/vitest` | `d1TestMigrations` (#17, D27); `migrationsBefore` is in `/sqlite` | Vite+ | Unreleased |
+| `/sync`, `bin: app-kit` | `sync` and `check` (D4, D16); `check-migrations` (#17, D26), `check-foreign-keys` (#17, D28), `d1-data` (#17, D21, D29) | Node | 0.1; `check-migrations`, `check-foreign-keys` and `d1-data` 0.3 |
+| `/sqlite` | The database contract: `AppDatabase`, constraint recognition, the revision guard, chunking, the migration order ([#17](https://github.com/axelekwall/app-kit/issues/17), [plan](plans/db-contract.md)) | Workers, Node | 0.3 |
+| `/sqlite/node` | `nodeDatabase`, `readMigrations`, `applyMigrations`, `openDatabase`, `adoptBaseline` (#17) | Node | 0.3 |
+| `/sqlite/d1` | `d1Database` (#17) | Workers | 0.3 |
+| `/sqlite/testing` | `describeDatabaseContract`, the behaviour suite (#17) | Workers, Node (Vitest) | 0.3 |
+| `/sqlite/vitest` | `d1TestMigrations` (#17, D27); `migrationsBefore` is in `/sqlite` | Vite+ | 0.3 |
 | `/runtime` | A Workers entry point; a Node entry point with config parsing and refusals, the listener, SIGTERM shutdown, the dev port and static files | Workers, Node | Planned |
 | `/server` | Host check, `/healthz`, request logs, `frame-ancestors` | Web APIs, Hono | Planned |
 | `/auth` | HKDF purposes, keys, sessions, scopes, middleware, sign-in and Access pages, table definitions, mountable under a path ([#18](https://github.com/axelekwall/app-kit/issues/18)) | Web Crypto, Hono JSX | Planned |
-| `/testing` | `temporaryDatabase` (#17); auth test helpers (planned) | Node | Unreleased |
+| `/testing` | `temporaryDatabase` (#17); auth test helpers (planned) | Node | 0.3 |
 | shadcn registry | Theme tokens, the app shell, empty states | The shadcn CLI | Planned |
 
 Rules inside the package:
