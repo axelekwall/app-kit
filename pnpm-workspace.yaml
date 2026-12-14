@@ -16,3 +16,7 @@ overrides:
 peerDependencyRules:
   allowAny:
     - vitest
+# pnpm holds back versions published within the last day. hono 5.0.3, the newest 5.0.x and a
+# security release, came out on 2026-12-14; this entry can go once it is older than that.
+minimumReleaseAgeExclude:
+  - hono@5.0.3

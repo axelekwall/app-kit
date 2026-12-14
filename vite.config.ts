@@ -23,6 +23,8 @@ const config: ViteUserConfigExport = defineConfig({
       "sqlite/d1": "src/sqlite/d1/index.ts",
       "sqlite/testing": "src/sqlite/testing/index.ts",
       "sqlite/vitest": "src/sqlite/vitest/index.ts",
+      server: "src/server/index.ts",
+      auth: "src/auth/index.ts",
       testing: "src/testing/index.ts",
     },
     platform: "node",
@@ -45,16 +47,18 @@ const config: ViteUserConfigExport = defineConfig({
         },
       },
       {
-        // The database contract and the migrations on workerd, against local D1 databases. No
-        // Worker and no cloudflare.config.ts: the bindings are declared here.
+        // The database contract, the migrations and the auth suite on workerd, against local D1
+        // databases. No Worker and no cloudflare.config.ts: the bindings are declared here.
         extends: true,
         plugins: [
           cloudflareTest({
             miniflare: {
               compatibilityDate: "2026-11-10",
-              d1Databases: ["DB", "MIGRATED"],
+              d1Databases: ["DB", "MIGRATED", "AUTH"],
               bindings: {
                 TEST_MIGRATIONS: await d1TestMigrations(FIXTURES),
+                // The auth tables as the package ships them.
+                AUTH_MIGRATIONS: await d1TestMigrations(import.meta.dirname, "migrations/auth"),
                 // What the Node applier writes for the same folder, to hold the two equal.
                 NODE_BOOKKEEPING: migrationsBookkeeping(`${FIXTURES}/migrations`),
               },
