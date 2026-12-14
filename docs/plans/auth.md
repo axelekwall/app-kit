@@ -65,5 +65,10 @@ Active: none.
   `revokeKey` and `requireMaster()`, the principal typed with the app's scopes, last-used
   writes skipped within the minute. Their tests run in the same suite on Node and workerd; the
   scope table's checks are unit tests. The CHANGELOG's Upgrade section says what bikestack,
-  wowget's admin and homeflow do to adopt it. Next: the reviews, then the owner merges the
-  stack and cuts the release.
+  wowget's admin and homeflow do to adopt it. The reviews changed the design in one place:
+  the paths needing credentials are `/api`, `/mcp` and the app's `protect` prefixes, kept
+  apart from the grants, so removing a scope cannot make a path public. Bearer-only keys get
+  no sign-in link and show as `disabled` once their scope is gone (D35).
+- 2026-12-14: handover. #60 and #61 open, CI and reviews in the stack summary on #61. Next:
+  the owner merges the stack bottom-up, then a release pull request; then bikestack swaps its
+  copy for the import (CHANGELOG, Upgrade).
