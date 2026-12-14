@@ -958,3 +958,8 @@ choice.
   `POST /mcp`, where the MCP server lists and runs only the read tools for it; and the paths
   that need credentials are `/api/*` and `/mcp/*`, with everything else public for the SPA's
   files. Both are bikestack's behaviour, kept unchanged in this pull request.
+- **Two fixes over bikestack's copy, from the reviews.** `frameAncestorsNone` copies a response
+  whose headers cannot change (a `Response.redirect()`, a fetched response) instead of failing
+  with a 500, and rewrites each policy of a header that holds several. `readAuthConfig`
+  refuses a master key with a line break, which the sign-in page's password field would drop,
+  so the owner could never sign in with it.

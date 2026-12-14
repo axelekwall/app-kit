@@ -59,4 +59,5 @@ Active: none.
   prefix is unchanged. The pages carry explicit return types for `isolatedDeclarations`, as
   `HtmlEscapedString`, since the `JSX` that `hono/jsx` 5.0.3 exports has no `Element`. The
   ported crypto gives bikestack's fingerprint and hashes byte for byte for the same master
-  key. Next: PR 2, the additions.
+  key. The reviews (local Codex, a fresh-context subagent) found nothing in the port itself;
+  three fixes over bikestack's copy came from them (D34). Next: PR 2, the additions.

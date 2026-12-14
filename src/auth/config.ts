@@ -16,6 +16,11 @@
  * not replace them inside it. Under `dev`, `none` is the default unless a
  * master key is set, since `cf dev` hands the Worker only the bindings its
  * configuration declares.
+ *
+ * `dev` is for the Workers dev server only. The standalone target's rule
+ * (`none` only on a loopback `HOST`, with `keys` the default) belongs to its
+ * Node entry point; passing `dev: true` for a loopback `HOST` would make `none`
+ * the default there.
  */
 
 import { MASTER_KEY_MIN_LENGTH } from "./crypto.ts"
@@ -90,6 +95,10 @@ function checkMasterKey(masterKey: string): ConfigProblem | null {
       variable: "MASTER_KEY",
       message: `expected at least ${MASTER_KEY_MIN_LENGTH} characters, got ${masterKey.length}.`,
     }
+  }
+  // The sign-in page's password field drops line breaks, so such a key could never be typed in.
+  if (/[\r\n]/.test(masterKey)) {
+    return { variable: "MASTER_KEY", message: "expected one line, got a line break in it." }
   }
   // A longer key could never be submitted: the sign-in form's body limit refuses it first.
   const formLength = new URLSearchParams({ key: masterKey }).toString().length

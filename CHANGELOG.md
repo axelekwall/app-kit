@@ -43,7 +43,15 @@ besides bumping the version and running the install and `kit:sync`.
   call, and its fix leaves an unused expression that `no-unused-expressions` warns on. Where
   `void` marks a value only the type checker reads, keep it and disable the first rule for that
   line or file, as app-kit's `src/sqlite/database.test.ts` does.
-- An app that imports `/auth` or `/server` pins `hono` at 5.0.3.
+- An app that imports `/auth` or `/server` pins `hono` at 5.0.3; `/auth` also needs the app's
+  own `drizzle-orm`.
+- An app that adopts `/auth` copies `migrations/auth/20261214120000_auth/` from the package
+  into its own migrations, or into its baseline. An app with bikestack's tables already has
+  them.
+- `createAuth` takes the app's name, which issued keys start with, and `title`, the name its
+  pages show, which defaults to the app's name (bikestack passes `title: "BikeStack"`).
+- `readAuthConfig`'s `dev` is the Workers dev server's flag. A standalone Node entry point keeps
+  its own rule for `AUTH=none` on a loopback `HOST` until `/runtime` is extracted.
 
 ## 0.3.1
 

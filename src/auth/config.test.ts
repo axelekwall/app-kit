@@ -31,6 +31,11 @@ describe("a deployed app", () => {
     expect(short).toEqual(["MASTER_KEY: expected at least 32 characters, got 5."])
   })
 
+  test("refuses a master key with a line break, which the sign-in page cannot submit", () => {
+    const result = readAuthConfig({ MASTER_KEY: `${MASTER}\n` }, { dev: false })
+    expect(problems(result)).toEqual(["MASTER_KEY: expected one line, got a line break in it."])
+  })
+
   test("refuses a master key too long for the sign-in form", () => {
     const result = readAuthConfig({ MASTER_KEY: "k".repeat(5000) }, { dev: false })
     expect(problems(result)[0]).toContain("sign-in form body fits 4096 bytes")

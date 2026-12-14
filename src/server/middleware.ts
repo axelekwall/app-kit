@@ -37,22 +37,35 @@ const FRAME_ANCESTORS = "frame-ancestors 'none'"
 
 /**
  * `policy` with its `frame-ancestors` directive set to `'none'`, keeping every
- * other directive. No page of the app may be framed by another site.
+ * other directive. No page of the app may be framed by another site. A header
+ * holding several policies, joined by commas, has each of them rewritten.
  */
 export function withFrameAncestorsNone(policy: string | null): string {
-  const directives = (policy ?? "")
-    .split(";")
-    .map((directive) => directive.trim())
-    .filter((directive) => directive !== "" && !/^frame-ancestors(\s|$)/i.test(directive))
-  return [...directives, FRAME_ANCESTORS].join("; ")
+  return (policy ?? "")
+    .split(",")
+    .map((single) => {
+      const directives = single
+        .split(";")
+        .map((directive) => directive.trim())
+        .filter((directive) => directive !== "" && !/^frame-ancestors(\s|$)/i.test(directive))
+      return [...directives, FRAME_ANCESTORS].join("; ")
+    })
+    .join(", ")
 }
 
 /** Sets `frame-ancestors 'none'` on every response, keeping the rest of its policy. */
 export function frameAncestorsNone(): MiddlewareHandler {
   return async (c, next) => {
     await next()
-    const policy = c.res.headers.get("content-security-policy")
-    c.res.headers.set("Content-Security-Policy", withFrameAncestorsNone(policy))
+    const policy = withFrameAncestorsNone(c.res.headers.get("content-security-policy"))
+    try {
+      c.res.headers.set("Content-Security-Policy", policy)
+    } catch {
+      // A response with immutable headers, such as `Response.redirect()` or a fetched one: a copy.
+      const copy = new Response(c.res.body, c.res)
+      copy.headers.set("Content-Security-Policy", policy)
+      c.res = copy
+    }
   }
 }
 

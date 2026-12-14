@@ -72,5 +72,18 @@ describe("framing", () => {
     expect(withFrameAncestorsNone("default-src 'self'; frame-ancestors https://a.example;")).toBe(
       `default-src 'self'; ${FRAME}`,
     )
+    expect(withFrameAncestorsNone("frame-ancestors 'self', default-src 'none'")).toBe(
+      `${FRAME}, default-src 'none'; ${FRAME}`,
+    )
+  })
+
+  test("applies to a response whose headers cannot change, such as a redirect", async () => {
+    const instance = new Hono()
+    instance.use(frameAncestorsNone())
+    instance.get("/away", () => Response.redirect("https://app.example.test/elsewhere", 302))
+    const response = await instance.fetch(new Request("https://app.example.test/away"))
+    expect(response.status).toBe(302)
+    expect(response.headers.get("location")).toBe("https://app.example.test/elsewhere")
+    expect(response.headers.get("content-security-policy")).toBe(FRAME)
   })
 })
