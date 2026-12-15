@@ -119,9 +119,11 @@ if (command === "d1-data") {
     console.log(`Moved into ${to}, every table's row count checked:\n${describeMoved(moved)}`)
     process.exit(0)
   } catch (error) {
-    if (
-      !(error instanceof D1DataRefusal || error instanceof D1ApiError || error instanceof DumpError)
-    ) {
+    if (!(
+      error instanceof D1DataRefusal ||
+      error instanceof D1ApiError ||
+      error instanceof DumpError
+    )) {
       throw error
     }
     console.error(`app-kit d1-data: ${error.message}`)

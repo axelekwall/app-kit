@@ -86,7 +86,9 @@ other projects):
 1. Add the dev dependency and a `"kit:sync": "app-kit sync"` script, documented in the
    `AGENTS.md` command block, and run `pnpm install`. The app runs pnpm, Node 26 and Vite+:
    `.node-version`, `packageManager`, `engines.node`, and a `pnpm-workspace.yaml` with the same
-   `vite-plus` as app-kit's peer dependency.
+   `vite-plus` as app-kit's peer dependency. Its catalog's `vite` is the
+   `@voidzero-dev/vite-plus-core` that this `vite-plus` depends on (`pnpm view
+   vite-plus@<version> dependencies.vite`), and the two move together (D33).
 2. Move app-specific text out of the sections that become shared. Sync replaces everything
    between the markers, so a rule there that only this app has, or a pointer to its own
    decision log, would be lost: put it in the app's own sections above the block, or in a
@@ -111,7 +113,9 @@ other projects):
 7. With a `github-actions` entry in `.github/dependabot.yml`, ignore `axelekwall/app-kit*`
    there, and `@axelekwall/app-kit` in the npm entry. Sync writes the reusable workflow's tag
    from the installed package, so a Dependabot bump of the workflow or of the dependency alone
-   fails the drift test.
+   fails the drift test. Ignore `vite-plus` in the npm entry too: in wowget#109 Dependabot did not
+   move the catalog's `vite` core with it, and a bump of `vite-plus` alone fails the workerd tests
+   (D33).
 8. `vp run kit:sync`, then `vp run verify:full`. Review the diff: the sync replaces the blocks
    and managed files whole.
 

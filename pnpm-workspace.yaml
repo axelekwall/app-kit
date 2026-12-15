@@ -4,10 +4,12 @@ savePrefix: ""
 allowBuilds:
   esbuild: true
   workerd: true
+# `vite` is the vite-plus-core that `vite-plus` depends on: bump the two together, or pnpm
+# installs two Vitest instances and the workerd tests fail (D33).
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
   vitest: 5.1.2
-  vite-plus: 1.8.0
+  vite-plus: 1.10.0
 overrides:
   vite@*: "catalog:"
   vitest@*: "catalog:"

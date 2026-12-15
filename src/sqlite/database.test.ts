@@ -1,3 +1,7 @@
+// `void` marks a value only the type checker reads; without it the statement is an unused
+// expression.
+/* oxlint-disable typescript/no-meaningless-void-operator */
+
 import { DatabaseSync } from "node:sqlite"
 
 import { defineRelations, eq } from "drizzle-orm"

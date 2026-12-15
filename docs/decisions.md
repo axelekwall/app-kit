@@ -870,3 +870,37 @@ Kit 0.x's flat files, or one that also moved the folder, passed without `--squas
 - **A move alone passes.** Names are relative to the folder, as `cf` records them, so the same
   migrations with the same SQL compare equal.
 
+## D33 — vite-plus 1.10.0, with the catalog's core moved in step
+
+**Date:** 2026-12-14 · **Status:** accepted-by-default
+
+vite-plus 1.9.0 and 1.10.0 seemed to break the workerd tests: wowget#109 (Dependabot, 1.8.0 to
+1.10.0) failed 12 of 15 test files with "Cannot read properties of undefined (reading
+'config')" and "Vitest failed to find the current suite".
+
+- **The cause is the catalog, not vite-plus.** Dependabot bumped `vite-plus` and left the
+  catalog's `vite` at `npm:@voidzero-dev/vite-plus-core@8.3.8001`, the core of 1.8.0. The
+  `vite@*` override does not replace vite-plus's own `vite` dependency, an `npm:` alias to its
+  core, so the lockfile holds both cores and two peer variants of `vitest@5.1.2`: vite-plus's,
+  where `vp test` sets the runner up, and the project's, which `@cloudflare/vitest-plugin`
+  resolves inside workerd. Vitest is 5.1.2 in every case. In app-kit, each vite-plus with its own
+  core passes (1.9.0 with 8.4.0, 1.10.0 with 8.4.2000) and each mixed pair fails (1.8.0 with
+  8.4.2000, 1.9.0 or 1.10.0 with 8.3.8001). wowget#109's branch with only the core moved passes
+  all 15 files, on app-kit 0.3.0. voidzero-dev/vite-plus#3619 is the same split from another
+  cause, a `vite` peer the override did not reach.
+- **app-kit moves to 1.10.0**, the newest release: the peer dependency and the catalog, with
+  the core 1.10.0 depends on. No workaround in app-kit's code: with the pair in step, one Vitest
+  is installed.
+- **The workflows need no change.** `setup-vp` installs the vite-plus the catalog names when it
+  has no `version` input, as `ci.yml`, `worker.yml` and `release.yml` have it.
+- **A global vite-plus from npm is a second, separate cause.** mise's `npm:vite-plus` runs the
+  package's own `bin/vp`, the local entry point, which does not hand over to the project's
+  vite-plus as the native global binary does. Its `vp test` runs its own Vitest, and the
+  workerd tests fail with the same errors even at the same version (1.10.0 global and local).
+  `vp run test` and `./node_modules/.bin/vp` pass. That is machine configuration, outside the
+  repositories; the contract suite's error names it.
+- **A guard in app-kit, not yet in the apps.** `tests/peer-dependencies.test.ts`, app-kit's own,
+  holds the catalog's `vite` to the core the installed `vite-plus` depends on. The same check in
+  the managed `tests/toolchain.test.ts` would turn a Dependabot bump into a clear failure in
+  every app, but it changes a managed file for every app and is left to the owner. Until then an
+  app's Dependabot ignores `vite-plus`: in wowget#109 it bumped `vite-plus` and left the core alias.

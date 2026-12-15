@@ -168,7 +168,8 @@ describe("nodeDatabase", () => {
 
   test("has no transaction for callers", () => {
     open()
+    // `void` marks a value only the type checker reads.
     // @ts-expect-error not part of the contract
-    void db.transaction
+    void db.transaction // oxlint-disable-line typescript/no-meaningless-void-operator
   })
 })
