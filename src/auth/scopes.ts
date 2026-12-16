@@ -129,28 +129,39 @@ export function scopeTableProblems(
     } else if (RESERVED_NAMES.has(name)) {
       problems.push(`${JSON.stringify(name)}: the name is the auth module's own.`)
     }
+    // The table is data, possibly from outside TypeScript: its shape is checked
+    // before it is read, so a wrong one is a problem rather than a TypeError.
+    if (!Array.isArray(rules)) {
+      problems.push(`${name}: a scope is a list of rules, each { methods, path }.`)
+      continue
+    }
     if (rules.length === 0) {
       problems.push(`${name}: a scope needs at least one rule.`)
       continue
     }
-    for (const rule of rules) {
-      const label = `${name}: ${rule.methods.join(",")} ${rule.path}`
-      if (rule.methods.length === 0 || rule.methods.some((method) => !METHODS.includes(method))) {
+    for (const rule of rules as readonly unknown[]) {
+      const { methods, path } = (rule ?? {}) as { methods?: unknown; path?: unknown }
+      const label = `${name}: ${Array.isArray(methods) ? methods.join(",") : String(methods)} ${String(path)}`
+      if (
+        !Array.isArray(methods) ||
+        methods.length === 0 ||
+        methods.some((method) => !(METHODS as readonly unknown[]).includes(method))
+      ) {
         problems.push(`${label}: the methods are one or more of ${METHODS.join(", ")}.`)
       }
-      const segments = rule.path.split("/")
       if (
-        rule.path === "" ||
-        !PATH.test(rule.path) ||
-        segments.some((segment) => segment === "." || segment === "..")
+        typeof path !== "string" ||
+        path === "" ||
+        !PATH.test(path) ||
+        path.split("/").some((segment) => segment === "." || segment === "..")
       ) {
         problems.push(
           `${label}: the path starts with /, is exact or ends in /*, with no other * and no . or .. segments.`,
         )
         continue
       }
-      const prefix = rule.path.endsWith("/*")
-      const base = prefix ? rule.path.slice(0, -2) : rule.path
+      const prefix = path.endsWith("/*")
+      const base = prefix ? path.slice(0, -2) : path
       const reserved = RESERVED.find(
         (path) => under(base, path) || (prefix && (base === "" || under(path, base))),
       )

@@ -27,6 +27,19 @@ describe("a scope table", () => {
     expect(scopeTableProblems(unknown)).toHaveLength(1)
   })
 
+  test("refuses rules of the wrong shape as problems, without throwing", () => {
+    const tables = [
+      { peer: [{ methods: "GET", path: "/x" }] },
+      { peer: [{ methods: ["GET"], path: 1 }] },
+      { peer: [{ methods: ["GET"] }] },
+      { peer: "GET /x" },
+    ] as unknown as AppScopes<string>[]
+    for (const table of tables) {
+      expect(scopeTableProblems(table), JSON.stringify(table)).toHaveLength(1)
+      expect(() => scopeSet(table)).toThrow("not valid")
+    }
+  })
+
   test("takes a path exact or ending in /*, and nothing else", () => {
     for (const path of ["/peer", "/peer/v1/status", "/peer/v1/*", "/a-b/c.d/*"]) {
       expect(scopeTableProblems({ peer: [{ methods: ["GET"], path }] }), path).toEqual([])
