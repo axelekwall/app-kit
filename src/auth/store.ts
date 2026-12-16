@@ -208,6 +208,9 @@ export function createAuthStore({
     if (!scopes.has(input.scope)) {
       return { ok: false, problem: `The scope must be one of ${scopes.names.join(", ")}.` }
     }
+    if (input.expiresAt !== null && Number.isNaN(input.expiresAt.getTime())) {
+      return { ok: false, problem: "The expiry must be a valid date." }
+    }
     const at = now()
     if (input.expiresAt !== null && input.expiresAt.getTime() <= at.getTime()) {
       return { ok: false, problem: "The expiry must be in the future." }

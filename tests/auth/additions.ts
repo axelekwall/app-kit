@@ -12,6 +12,7 @@ import {
   AUTH_FORM_LIMIT,
   type AuthEnv,
   createAuth,
+  issueKey,
   TOUCH_INTERVAL_MS,
   useAuth,
 } from "../../src/auth/index.ts"
@@ -205,6 +206,18 @@ export function additionsTests(database: () => Promise<AppDatabase>): void {
       const page = await (await app.fetch(request("/access", { cookie }))).text()
       expect(page).not.toContain(body.key)
       expect((await app.fetch(request("/api/status", { bearer: body.key }))).status).toBe(200)
+    })
+
+    test("refuses an expiry that is not a valid date, and stores nothing", async () => {
+      const db = await database()
+      const auth = await createAuth({ db, masterKey: MASTER, publicUrl: PUBLIC, app: APP })
+      const issued = await issueKey(auth, {
+        name: "phone",
+        scope: "read",
+        expiresAt: new Date("not a date"),
+      })
+      expect(issued).toMatchObject({ ok: false, problem: expect.stringContaining("valid date") })
+      expect(await auth.store.listKeys()).toEqual([])
     })
 
     test("refuses a scope the app does not have", async () => {
