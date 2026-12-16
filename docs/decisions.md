@@ -963,3 +963,4 @@ choice.
   with a 500, and rewrites each policy of a header that holds several. `readAuthConfig`
   refuses a master key with a line break, which the sign-in page's password field would drop,
   so the owner could never sign in with it.
+- 2026-12-16, Axel: confirmed. The scope column is checked by length.
