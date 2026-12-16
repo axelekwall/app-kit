@@ -139,9 +139,15 @@ export function scopeTableProblems(
       problems.push(`${name}: a scope needs at least one rule.`)
       continue
     }
-    for (const rule of rules as readonly unknown[]) {
+    for (const [index, rule] of (rules as readonly unknown[]).entries()) {
       const { methods, path } = (rule ?? {}) as { methods?: unknown; path?: unknown }
-      const label = `${name}: ${Array.isArray(methods) ? methods.join(",") : String(methods)} ${String(path)}`
+      // Values are shown only once they are known to be text: anything else may not convert.
+      const label =
+        Array.isArray(methods) &&
+        methods.every((method) => typeof method === "string") &&
+        typeof path === "string"
+          ? `${name}: ${methods.join(",")} ${path}`
+          : `${name}: rule ${index + 1}`
       if (
         !Array.isArray(methods) ||
         methods.length === 0 ||

@@ -33,6 +33,9 @@ describe("a scope table", () => {
       { peer: [{ methods: ["GET"], path: 1 }] },
       { peer: [{ methods: ["GET"] }] },
       { peer: "GET /x" },
+      // Parsed JSON can hold values that cannot even be turned into text.
+      JSON.parse('{ "peer": [{ "methods": ["GET"], "path": { "toString": null } }] }'),
+      JSON.parse('{ "peer": [{ "methods": [{ "toString": null }], "path": "/x" }] }'),
     ] as unknown as AppScopes<string>[]
     for (const table of tables) {
       expect(scopeTableProblems(table), JSON.stringify(table)).toHaveLength(1)
