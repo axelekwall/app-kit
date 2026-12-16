@@ -162,6 +162,8 @@ export interface AuthStore {
   createKey(input: NewKey): Promise<CreateKeyResult>
   listKeys(): Promise<KeyRow[]>
   revokeKey(id: string): Promise<boolean>
+  /** The keys and sessions from an earlier master key, which `deleteInactive` deletes. */
+  countInactive(): Promise<{ keys: number; sessions: number }>
   deleteInactive(): Promise<{ keys: number; sessions: number }>
   authenticateBearer(secret: string): Promise<Principal | null>
   openSession(secret: string, userAgent: string): Promise<OpenedSession | null>
@@ -207,6 +209,9 @@ export function createAuthStore({
     }
     if (!scopes.has(input.scope)) {
       return { ok: false, problem: `The scope must be one of ${scopes.names.join(", ")}.` }
+    }
+    if (input.expiresAt !== null && Number.isNaN(input.expiresAt.getTime())) {
+      return { ok: false, problem: "The expiry must be a valid date." }
     }
     const at = now()
     if (input.expiresAt !== null && input.expiresAt.getTime() <= at.getTime()) {
@@ -267,6 +272,19 @@ export function createAuthStore({
         ),
     ])
     return revoked.length > 0
+  }
+
+  /**
+   * How many keys and sessions were made under an earlier master key: what
+   * `deleteInactive` would delete. `listSessions` shows none of those sessions.
+   */
+  async function countInactive(): Promise<{ keys: number; sessions: number }> {
+    const count = sql<number>`count(*)`
+    const [[keyCount], [sessionCount]] = await Promise.all([
+      db.select({ count }).from(accessKeys).where(ne(accessKeys.masterFingerprint, fingerprint)),
+      db.select({ count }).from(sessions).where(ne(sessions.masterFingerprint, fingerprint)),
+    ])
+    return { keys: Number(keyCount?.count ?? 0), sessions: Number(sessionCount?.count ?? 0) }
   }
 
   /** Deletes every key and session made under an earlier master key. */
@@ -365,7 +383,7 @@ export function createAuthStore({
       db
         .update(accessKeys)
         .set({ lastUsedAt: iso(at) })
-        .where(usable),
+        .where(and(usable, staleOrNull(accessKeys.lastUsedAt, at))),
     ])
     const keyId = inserted[0]?.keyId
     if (keyId === undefined || keyId === null) return null
@@ -490,6 +508,7 @@ export function createAuthStore({
     createKey,
     listKeys,
     revokeKey,
+    countInactive,
     deleteInactive,
     authenticateBearer,
     openSession,

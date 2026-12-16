@@ -1017,3 +1017,21 @@ inside the owner's decisions of 2026-12-14 on the issue.
   when the row it just read shows a use within the minute; the conditional update stays for
   the race between two requests. Sessions already skipped theirs.
 - 2026-12-16, Axel: confirmed. `createAuth({ protect })` stays.
+
+## D36 — Fixes to `/auth` after its local reviews
+
+**Date:** 2026-12-16 · **Status:** accepted-by-default
+
+Choices in the fixes for the smaller findings the local reviews of D34 and D35 left.
+
+- **`createAuth` applies `readAuthConfig`'s master-key check and throws a `RangeError`** naming
+  `MASTER_KEY`, with the same message, for a key with a line break or one whose sign-in form
+  body exceeds `AUTH_FORM_LIMIT`. Such a key could never be signed in with. The check is not
+  exported from `/auth`: `readAuthConfig` is the way to ask for it without throwing.
+- **`AuthStore` gains `countInactive()`**, the keys and sessions `deleteInactive` would delete,
+  for the Access page. `listSessions` keeps showing only the current master key's sessions, so
+  the page could not see a master session left by an earlier master key. The member is
+  additive; no existing signature changes.
+- **A scope table of the wrong shape is a problem, not a `TypeError`**: a scope that is not a
+  list, a rule whose `methods` is not an array or whose `path` is not a string. The table is
+  data and may come from outside TypeScript.

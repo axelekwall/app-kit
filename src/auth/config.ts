@@ -82,8 +82,11 @@ export function readAuthConfig(
   return { ok: true, config: mode === "keys" ? { mode, masterKey } : { mode } }
 }
 
-/** The problem with the master key `AUTH=keys` needs, or null. */
-function checkMasterKey(masterKey: string): ConfigProblem | null {
+/**
+ * The problem with the master key `AUTH=keys` needs, or null. `createAuth`
+ * applies it too, for an app that passes a key without `readAuthConfig`.
+ */
+export function checkMasterKey(masterKey: string): ConfigProblem | null {
   if (masterKey === "") {
     return {
       variable: "MASTER_KEY",

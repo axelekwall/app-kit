@@ -21,11 +21,13 @@ export interface Send {
 }
 
 /**
- * A request to `path` under the app's public URL, with its `Host`. A form body
- * is sent with the app's own `Origin`, as a same-origin browser would.
+ * A request to `path` under the app's public URL, with its `Host` unless
+ * `headers` names another, in any case. A form body is sent with the app's
+ * own `Origin`, as a same-origin browser would.
  */
 export function authRequest(publicUrl: URL, path: string, send: Send = {}): Request {
-  const headers = new Headers({ host: publicUrl.host, ...send.headers })
+  const headers = new Headers(send.headers)
+  if (!headers.has("host")) headers.set("host", publicUrl.host)
   if (send.bearer !== undefined) headers.set("authorization", `Bearer ${send.bearer}`)
   if (send.cookie !== undefined) headers.set("cookie", `${SESSION_COOKIE}=${send.cookie}`)
   if (send.body instanceof URLSearchParams && !headers.has("origin")) {
