@@ -8,7 +8,13 @@ import { sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { describe, expect, test } from "vite-plus/test"
 
-import { type AuthEnv, createAuth, TOUCH_INTERVAL_MS, useAuth } from "../../src/auth/index.ts"
+import {
+  AUTH_FORM_LIMIT,
+  type AuthEnv,
+  createAuth,
+  TOUCH_INTERVAL_MS,
+  useAuth,
+} from "../../src/auth/index.ts"
 import type { AppDatabase } from "../../src/sqlite/index.ts"
 import { errorCode, sessionCookieOf } from "../../src/testing/auth.ts"
 import {
@@ -286,6 +292,19 @@ export function additionsTests(database: () => Promise<AppDatabase>): void {
       await call()
       expect(updates).toBe(2)
       expect((await store.listKeys())[0]?.lastUsedAt).toBe(new Date(clock.now).toISOString())
+    })
+  })
+
+  describe("createAuth", () => {
+    test("refuses a master key that could never be signed in with, as readAuthConfig does", async () => {
+      const db = await database()
+      const setUp = (masterKey: string) =>
+        createAuth({ db, masterKey, publicUrl: PUBLIC, app: APP })
+      await expect(setUp(`${MASTER}\n`)).rejects.toThrow("line break")
+      await expect(setUp("x".repeat(AUTH_FORM_LIMIT))).rejects.toThrow(
+        `fits ${AUTH_FORM_LIMIT} bytes`,
+      )
+      await expect(setUp(`${MASTER} with spaces`)).resolves.toBeDefined()
     })
   })
 }
