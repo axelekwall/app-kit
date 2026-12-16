@@ -1039,7 +1039,8 @@ rule, asked agents to write the machine they ran on into a plan.
   spelling the names, which a plain list or a regular expression would. A hash of a short word
   only hides it from a reader; anyone who guesses the name can check it. Words joined to the
   name without a separator are not caught.
-- **A file can be left out of the scan only while it still holds a hit**, with its reason;
-  the test fails once the file is clean, so the exemption is removed with the fix.
+- **A known leak not fixed yet is listed by file with its number of lines**, and a reason.
+  Any other count fails, so a new mention in that file is caught and a fixed file must leave
+  the list. Home paths are never excused.
 - **Not a pre-commit hook.** The test runs in `verify`, before every commit and in CI, which is
   where the repository's other guards live.
