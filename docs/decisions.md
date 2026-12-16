@@ -1050,15 +1050,17 @@ rule, asked agents to write the machine they ran on into a plan.
 - **The `Active:` line names the agent only** (`Active: Claude Code.`), or `Active: none.`:
   never a machine, a folder or a session. The rule is in the shared block, so it reaches every
   app with the next release.
-- **A test guards it.** `tests/private-details.test.ts` reads every file `git ls-files` lists
-  and fails on a listed private name or on a home path (`/home/<user>/`, `/Users/<user>/`).
+- **A test guards it.** `tests/private-details.test.ts` reads every tracked path, and each
+  tracked file as staged and as in the working tree, and fails on a listed private name or on
+  a home path (`/home/<user>`, `/Users/<user>`). The staged copy is what the next commit
+  publishes; the working copy is what the developer sees.
   The names are listed once, in that file, as SHA-256 hashes of the lower-cased name, compared
   with the hash of each lower-cased run of letters and digits. That keeps the guard from
   spelling the names, which a plain list or a regular expression would. A hash of a short word
   only hides it from a reader; anyone who guesses the name can check it. Words joined to the
   name without a separator are not caught.
-- **A known leak not fixed yet is listed by file with its number of lines**, and a reason.
-  Any other count fails, so a new mention in that file is caught and a fixed file must leave
-  the list. Home paths are never excused.
+- **A known leak not fixed yet is listed by file, with the SHA-256 of each line** that may
+  still hold a name, and a reason. Any other line with a name fails, and so does a listed
+  line that is gone, so a fixed file must leave the list. Home paths are never excused.
 - **Not a pre-commit hook.** The test runs in `verify`, before every commit and in CI, which is
   where the repository's other guards live.
