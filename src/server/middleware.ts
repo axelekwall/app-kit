@@ -61,10 +61,11 @@ export function frameAncestorsNone(): MiddlewareHandler {
     try {
       c.res.headers.set("Content-Security-Policy", policy)
     } catch {
-      // A response with immutable headers, such as `Response.redirect()` or a fetched one: a copy.
-      const copy = new Response(c.res.body, c.res)
-      copy.headers.set("Content-Security-Policy", policy)
-      c.res = copy
+      // A response with immutable headers, such as `Response.redirect()` or a fetched one: a
+      // copy. Hono's `c.res` setter copies the previous response's headers over the new one, so
+      // the policy is set after the assignment, on the mutable copy it keeps.
+      c.res = new Response(c.res.body, c.res)
+      c.res.headers.set("Content-Security-Policy", policy)
     }
   }
 }

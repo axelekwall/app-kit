@@ -1,5 +1,7 @@
+import { createServer, type Server } from "node:http"
+
 import { Hono } from "hono"
-import { describe, expect, test } from "vite-plus/test"
+import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test"
 
 import type { HostPolicy } from "./host.ts"
 import { errorBody, frameAncestorsNone, hostCheck, withFrameAncestorsNone } from "./middleware.ts"
@@ -85,5 +87,63 @@ describe("framing", () => {
     expect(response.status).toBe(302)
     expect(response.headers.get("location")).toBe("https://app.example.test/elsewhere")
     expect(response.headers.get("content-security-policy")).toBe(FRAME)
+  })
+
+  test("adds to the policy a handler sets on its own response", async () => {
+    const instance = new Hono()
+    instance.use(frameAncestorsNone())
+    instance.get("/page", (c) => {
+      c.header("Content-Security-Policy", "default-src 'self'; frame-ancestors *")
+      return c.text("page")
+    })
+    const response = await instance.fetch(new Request("https://app.example.test/page"))
+    expect(response.headers.get("content-security-policy")).toBe(`default-src 'self'; ${FRAME}`)
+  })
+
+  describe("on a fetched response, whose headers cannot change", () => {
+    // A fetched response is the one kind that is immutable and can carry its own policy.
+    let upstream: Server
+    let origin: string
+
+    beforeAll(async () => {
+      upstream = createServer((request, response) => {
+        const policy =
+          request.url === "/framed"
+            ? "default-src 'self'; frame-ancestors https://a.example"
+            : "default-src 'self'"
+        response.writeHead(200, {
+          "content-type": "text/plain",
+          "content-security-policy": policy,
+          "x-upstream": "yes",
+        })
+        response.end("from upstream")
+      })
+      await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve))
+      const address = upstream.address()
+      if (address === null || typeof address === "string") throw new Error("no port")
+      origin = `http://127.0.0.1:${address.port}`
+    })
+
+    afterAll(() => new Promise<void>((resolve) => upstream.close(() => resolve())))
+
+    function proxy() {
+      const instance = new Hono()
+      instance.use(frameAncestorsNone())
+      instance.get("/*", (c) => fetch(`${origin}${c.req.path}`))
+      return instance
+    }
+
+    test("keeps its policy and adds the frame policy", async () => {
+      const response = await proxy().fetch(new Request("https://app.example.test/plain"))
+      expect(response.status).toBe(200)
+      expect(response.headers.get("content-security-policy")).toBe(`default-src 'self'; ${FRAME}`)
+      expect(response.headers.get("x-upstream")).toBe("yes")
+      expect(await response.text()).toBe("from upstream")
+    })
+
+    test("replaces a frame-ancestors directive it already has", async () => {
+      const response = await proxy().fetch(new Request("https://app.example.test/framed"))
+      expect(response.headers.get("content-security-policy")).toBe(`default-src 'self'; ${FRAME}`)
+    })
   })
 })
