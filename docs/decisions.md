@@ -1035,3 +1035,29 @@ Choices in the fixes for the smaller findings the local reviews of D34 and D35 l
 - **A scope table of the wrong shape is a problem, not a `TypeError`**: a scope that is not a
   list, a rule whose `methods` is not an array or whose `path` is not a string. The table is
   data and may come from outside TypeScript.
+
+## D37 — No private repository names or machine details in tracked files
+
+**Date:** 2026-12-16 · **Status:** accepted-by-default (the naming is the owner's decision)
+
+The repository is public, and its text named both private apps and, through the `Active:`
+rule, asked agents to write the machine they ran on into a plan.
+
+- **The private apps are "the first app" and "the second app".** The first app is the source
+  of the first release; the second is the other private app. A sentence that needs a path
+  says "a sibling checkout of the first app" or drops the path. The names stay in git history
+  and in old pull requests: nothing is rewritten.
+- **The `Active:` line names the agent only** (`Active: Claude Code.`), or `Active: none.`:
+  never a machine, a folder or a session. The rule is in the shared block, so it reaches every
+  app with the next release.
+- **A test guards it.** `tests/private-details.test.ts` reads every file `git ls-files` lists
+  and fails on a listed private name or on a home path (`/home/<user>/`, `/Users/<user>/`).
+  The names are listed once, in that file, as SHA-256 hashes of the lower-cased name, compared
+  with the hash of each lower-cased run of letters and digits. That keeps the guard from
+  spelling the names, which a plain list or a regular expression would. A hash of a short word
+  only hides it from a reader; anyone who guesses the name can check it. Words joined to the
+  name without a separator are not caught.
+- **A file can be left out of the scan only while it still holds a hit**, with its reason;
+  the test fails once the file is clean, so the exemption is removed with the fix.
+- **Not a pre-commit hook.** The test runs in `verify`, before every commit and in CI, which is
+  where the repository's other guards live.

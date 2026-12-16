@@ -20,8 +20,11 @@ Read these when the task calls for them:
 
 ## This repository is public
 
-Commit nothing private: no secrets, no tailnet or host names, no details of the homelab, and
-nothing from the apps' data. Code and docs here describe the shared standard only.
+Commit nothing private: no secrets, no tailnet, host or machine names, no local paths, no names
+of private repositories, no details of the homelab, and nothing from the apps' data. The
+private apps are "the first app" and "the second app" here. Code and docs describe the shared
+standard only. `tests/private-details.test.ts` fails on a private name or a home path in a
+tracked file (D37).
 
 ## Commands
 
