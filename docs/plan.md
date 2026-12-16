@@ -43,9 +43,9 @@ tarball, which apps install by URL (D18); npm stays possible later without chang
 | `/sqlite/testing` | `describeDatabaseContract`, the behaviour suite (#17) | Workers, Node (Vitest) | 0.3 |
 | `/sqlite/vitest` | `d1TestMigrations` (#17, D27); `migrationsBefore` is in `/sqlite` | Vite+ | 0.3 |
 | `/runtime` | A Workers entry point; a Node entry point with config parsing and refusals, the listener, SIGTERM shutdown, the dev port and static files | Workers, Node | Planned |
-| `/server` | Host check, `/healthz`, request logs, `frame-ancestors` | Web APIs, Hono | Planned |
-| `/auth` | HKDF purposes, keys, sessions, scopes, middleware, sign-in and Access pages, table definitions, mountable under a path ([#18](https://github.com/axelekwall/app-kit/issues/18)) | Web Crypto, Hono JSX | Planned |
-| `/testing` | `temporaryDatabase` (#17); auth test helpers (planned) | Node | 0.3 |
+| `/server` | Host check, `frame-ancestors`, body limits and their order (D34); `/healthz` and request logs stay with the app until `/runtime` | Web APIs, Hono | Unreleased |
+| `/auth` | HKDF purposes, keys, sessions, scopes, middleware, sign-in and Access pages, the tables as a shipped migration ([#42](https://github.com/axelekwall/app-kit/issues/42), D34); mountable under a path later ([#18](https://github.com/axelekwall/app-kit/issues/18)) | Web Crypto, Hono JSX | Unreleased |
+| `/testing` | `temporaryDatabase` (#17); auth test helpers (D34) | Node | 0.3; auth helpers unreleased |
 | shadcn registry | Theme tokens, the app shell, empty states | The shadcn CLI | Planned |
 
 Rules inside the package:

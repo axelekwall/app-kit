@@ -4,7 +4,9 @@
     // Workers' globals in place of the DOM's, as a Worker sees them.
     "lib": ["ES2024"],
     "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
-    "customConditions": ["app-kit-source"]
+    "customConditions": ["app-kit-source"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "hono/jsx"
   },
   "include": ["."]
 }

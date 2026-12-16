@@ -96,6 +96,7 @@ beforeAll(async () => {
           "@axelekwall/app-kit": `file:../${tarball}`,
           "@types/node": KIT.devDependencies["@types/node"],
           "drizzle-orm": KIT.devDependencies["drizzle-orm"],
+          hono: KIT.devDependencies.hono,
           "vite-plus": "catalog:",
           vitest: "catalog:",
         },
@@ -210,6 +211,56 @@ describeDatabaseContract("node:sqlite", async () => {
 `,
   )
 
+  await write(
+    "src/auth.ts",
+    `import { join } from "node:path"
+
+import { createAuth, useAuth } from "@axelekwall/app-kit/auth"
+import { frameAncestorsNone, hostCheck } from "@axelekwall/app-kit/server"
+import { readMigrations } from "@axelekwall/app-kit/sqlite/node"
+import {
+  authRequest,
+  sessionCookieOf,
+  TEST_MASTER_KEY,
+  temporaryDatabase,
+} from "@axelekwall/app-kit/testing"
+import { Hono } from "hono"
+
+const shipped = join(import.meta.dirname, "../node_modules/@axelekwall/app-kit/migrations/auth")
+const database = temporaryDatabase(readMigrations(shipped))
+const publicUrl = new URL("https://consumer.example.test")
+const auth = await createAuth({
+  db: database.db,
+  masterKey: TEST_MASTER_KEY,
+  publicUrl,
+  app: "consumer",
+})
+const app = new Hono()
+app.use(frameAncestorsNone())
+app.use(hostCheck({ publicUrl, allowLoopback: false }))
+useAuth(app, auth)
+app.get("/api/status", (c) => c.json({ ok: true }))
+
+const signIn = await app.fetch(
+  authRequest(publicUrl, "/login", {
+    method: "POST",
+    body: new URLSearchParams({ key: TEST_MASTER_KEY }),
+  }),
+)
+const cookie = sessionCookieOf(signIn) ?? ""
+const page = await app.fetch(authRequest(publicUrl, "/access", { cookie }))
+const html = await page.text()
+console.log(
+  signIn.status,
+  signIn.headers.get("location"),
+  page.status,
+  html.includes("<title>Access · consumer</title>"),
+)
+console.log((await app.fetch(authRequest(publicUrl, "/api/status"))).status)
+database.dispose()
+`,
+  )
+
   const install = run(VP, ["install", "--prefer-offline"], app)
   if (install.code !== 0) throw new Error(`install failed: ${install.output}`)
 }, 120_000)
@@ -274,11 +325,17 @@ describe("the built package in an app", () => {
     expect(sqlite.code).toBe(0)
   })
 
+  test("runs /auth and /server on Node, on tables from the shipped migration", () => {
+    const auth = run(process.execPath, ["src/auth.ts"], app)
+    expect(auth.output).toBe("303 /access 200 true\n401\n")
+    expect(auth.code).toBe(0)
+  })
+
   test("keeps the Workers-side exports free of Node and Workers modules, chunks included", async () => {
     const dist = join(app, "node_modules/@axelekwall/app-kit/dist")
     const seen = new Set<string>()
     const runtime: string[] = []
-    const pending = ["sqlite.mjs", "sqlite/d1.mjs", "sqlite/testing.mjs"]
+    const pending = ["sqlite.mjs", "sqlite/d1.mjs", "sqlite/testing.mjs", "server.mjs", "auth.mjs"]
     for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
       if (seen.has(file)) continue
       seen.add(file)

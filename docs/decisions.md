@@ -904,3 +904,63 @@ vite-plus 1.9.0 and 1.10.0 seemed to break the workerd tests: wowget#109 (Depend
   the managed `tests/toolchain.test.ts` would turn a Dependabot bump into a clear failure in
   every app, but it changes a managed file for every app and is left to the owner. Until then an
   app's Dependabot ignores `vite-plus`: in wowget#109 it bumped `vite-plus` and left the core alias.
+
+## D34 — `/auth` and `/server` as extracted from bikestack
+
+**Date:** 2026-12-14 · **Status:** accepted-by-default
+
+Implementation choices in the first pull request of #42's stack ([plan](plans/auth.md)). The
+behaviour is bikestack's; these are the places where moving it into the package needed a
+choice.
+
+- **Hono 5.0.3, an exact optional peer** and a dev dependency, as D22 does for Drizzle: an app
+  that imports neither `/auth` nor `/server` installs nothing for it. 5.0.3, the newest 5.0.x,
+  was published on 2026-12-14, inside pnpm's default one-day release age, so
+  `pnpm-workspace.yaml` excludes exactly `hono@5.0.3` from that rule until it is older.
+- **`uqr` is the package's first runtime dependency**, for the QR code of a new key's sign-in
+  link, as in bikestack. It is small, pure JavaScript and has no dependencies of its own.
+- **The app's name replaces `bikestack`.** `createAuth({ app })` takes a name of lowercase
+  letters and digits with single hyphens, at most 32 characters, checked at setup. Keys are
+  `<app>_` and 32 random bytes in base64url, as the standard says, and the name is the Bearer
+  realm; `title` is the name the pages show. The shape check of a key compares the prefix as
+  text and the rest against a fixed pattern, so a name never becomes part of a regular
+  expression. For `app: "bikestack"` the keys, the HKDF purposes, the hashes and the cookie are
+  bikestack's, byte for byte.
+- **The tables ship as SQL**, in `migrations/auth/20261214120000_auth/migration.sql`, which an
+  app copies into its own migrations, and `verify` holds them to `check-migrations`. The tests
+  make their tables from that file on both targets. The Drizzle tables the store uses are
+  private to it: `isolatedDeclarations` cannot type an exported `sqliteTable` without spelling
+  out Drizzle's column types. An app reads the tables through the store, not through Drizzle.
+- **`access_keys.scope` is checked for length only (1 to 64), not `IN ('read', 'write')`.**
+  The next pull request stores app scopes in that column, and SQLite cannot widen a check
+  without rebuilding the table, which would ship as a second migration before any app had
+  adopted the first. The store refuses a scope it does not know when it writes a key, and a key
+  whose stored scope is unknown authenticates nothing. bikestack's own table keeps its check
+  until bikestack adopts app scopes.
+- **`/server` is middleware, not an app.** It exports `hostCheck`, `frameAncestorsNone`,
+  `bodyLimitOf` and `errorBody`, and its module documents the order: request log, frame policy,
+  `/healthz`, Host check, body limits, `useAuth`, then the app's routes. `/healthz` and the
+  request log stay with the app, which knows when its database is ready and where its lines
+  go. `useAuth(app, auth)` registers the auth forms' body limit, the middleware and the auth
+  routes in their order, so an app cannot put them in the wrong order relative to each other.
+- **`AUTH=none` is decided by the app's entry point.** `readAuthConfig(settings, { dev })`
+  accepts `none` only when `dev` is true, and under `dev` makes it the default when no master
+  key is set, as bikestack's Worker did. On Workers the app passes
+  `import.meta.env.DEV && import.meta.env.MODE === "development"` from its Worker entry. The
+  package cannot read those constants itself: it ships built, and an app's build does not
+  replace them inside a dependency. The standalone target's rule (`none` only on a loopback
+  `HOST`) belongs to `/runtime`, which is not extracted yet.
+- **The test helpers in `/testing` use Web APIs only** (`authRequest`, `sessionCookieOf`,
+  `errorCode`, `TEST_MASTER_KEY`), and import no Hono, which an app may not install. `/testing`
+  as a whole stays Node-only, since `temporaryDatabase` is in it, so app-kit's workerd suite
+  imports the helpers' module by path.
+- **Kept from bikestack, beyond the standard's text:** the `read` scope also allows
+  `POST /mcp`, where the MCP server lists and runs only the read tools for it; and the paths
+  that need credentials are `/api/*` and `/mcp/*`, with everything else public for the SPA's
+  files. Both are bikestack's behaviour, kept unchanged in this pull request.
+- **Two fixes over bikestack's copy, from the reviews.** `frameAncestorsNone` copies a response
+  whose headers cannot change (a `Response.redirect()`, a fetched response) instead of failing
+  with a 500, and rewrites each policy of a header that holds several. `readAuthConfig`
+  refuses a master key with a line break, which the sign-in page's password field would drop,
+  so the owner could never sign in with it.
+- 2026-12-16, Axel: confirmed. The scope column is checked by length.
