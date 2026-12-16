@@ -30,21 +30,22 @@ const PRIVATE_NAMES = new Set([
 
 /**
  * Known leaks not fixed yet: per file, the SHA-256 of each line (trimmed) that
- * may still hold a private name, and the reason. Any other line with a name
- * fails, and so does a listed file that no longer has every listed line, so a
- * fixed file must leave this list. Home paths are never excused.
+ * may still hold a private name, with how many times it occurs, and the reason.
+ * Any other line with a name fails, and so does a different number of a listed
+ * line, so a new copy is caught and a fixed file must leave this list. Home
+ * paths are never excused.
  */
 const KNOWN_LEAKS = new Map([
   [
     "src/cli/sync.test.ts",
     {
       reason: "fixture app names, renamed in their own change",
-      lines: new Set([
-        "aa3e3e6544bb03a8456f125512d6666da64f0df58d531e00562594d50715d88d",
-        "f44cb2f92198e52b83aa786fa1d42ced2520aefb33923fcdf018dd3fbbf5c151",
-        "5ae7fd99ad79b7d28e70c579624af56102b663d06566e0b19664252eedb87e82",
-        "d7920f9a8cd5c250c1fea502e7d0d802ba303054a2a8a3dd7bb4617bfc096a27",
-        "09417bde9bd57f22f90ef908d039cf6710dd63a213bd7057ea8c6ee8248c1704",
+      lines: new Map([
+        ["aa3e3e6544bb03a8456f125512d6666da64f0df58d531e00562594d50715d88d", 1],
+        ["f44cb2f92198e52b83aa786fa1d42ced2520aefb33923fcdf018dd3fbbf5c151", 1],
+        ["5ae7fd99ad79b7d28e70c579624af56102b663d06566e0b19664252eedb87e82", 2],
+        ["d7920f9a8cd5c250c1fea502e7d0d802ba303054a2a8a3dd7bb4617bfc096a27", 1],
+        ["09417bde9bd57f22f90ef908d039cf6710dd63a213bd7057ea8c6ee8248c1704", 1],
       ]),
     },
   ],
@@ -85,8 +86,9 @@ function stagedTexts(): Map<string, string> {
     .split("\0")
     .filter(Boolean)
     .map((entry) => {
-      const [meta = "", path = ""] = entry.split("\t")
-      return { path, blob: meta.split(" ")[1] ?? "" }
+      // A path may itself hold a tab: only the first one ends the metadata.
+      const tab = entry.indexOf("\t")
+      return { path: entry.slice(tab + 1), blob: entry.slice(0, tab).split(" ")[1] ?? "" }
     })
   const batch = execFileSync("git", ["cat-file", "--batch"], {
     cwd: ROOT,
@@ -147,9 +149,16 @@ describe("the tracked files", () => {
           found.add(`${path}, line ${line}: a ${kind === "name" ? "private name" : kind}`)
         }
         if (known) {
-          const left = new Set(problems.filter((p) => p.kind === "name").map((p) => p.hash))
-          const fixed = [...known.lines].filter((hash) => !left.has(hash)).length
-          if (fixed > 0) found.add(`${path}: ${fixed} known leaks fixed; update KNOWN_LEAKS`)
+          const seen = new Map<string, number>()
+          for (const { kind, hash } of problems) {
+            if (kind === "name") seen.set(hash, (seen.get(hash) ?? 0) + 1)
+          }
+          for (const [hash, count] of known.lines) {
+            const now = seen.get(hash) ?? 0
+            if (now !== count) {
+              found.add(`${path}: a known leak occurs ${now} times, ${count} in KNOWN_LEAKS`)
+            }
+          }
         }
       }
     }
