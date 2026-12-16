@@ -54,9 +54,13 @@ besides bumping the version and running the install and `kit:sync`.
   line or file, as app-kit's `src/sqlite/database.test.ts` does.
 - An app that imports `/auth` or `/server` pins `hono` at 5.0.3; `/auth` also needs the app's
   own `drizzle-orm`.
-- An app that adopts `/auth` copies `migrations/auth/20261214120000_auth/` from the package
-  into its own migrations, or into its baseline. An app with bikestack's tables already has
-  them.
+- An app that adopts `/auth` copies `migration.sql` from the package's
+  `migrations/auth/20261214120000_auth/` into a new folder of its own migrations,
+  `<timestamp>_auth/`, with a 14-digit timestamp later than its newest migration (a new app
+  can keep the shipped name), or into its baseline. `check-migrations` refuses a folder that
+  sorts before the newest migration on the base branch, as the shipped name would in an app
+  with newer migrations. A database records a migration by its folder's name, so the name is
+  the app's to choose. An app with bikestack's tables already has them.
 - `createAuth` takes the app's name, which issued keys start with, and `title`, the name its
   pages show, which defaults to the app's name (bikestack passes `title: "BikeStack"`).
 - `readAuthConfig`'s `dev` is the Workers dev server's flag. A standalone Node entry point keeps
