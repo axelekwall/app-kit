@@ -1016,3 +1016,4 @@ inside the owner's decisions of 2026-12-14 on the issue.
   conditional update that ran on every Bearer request. The Bearer path now skips the statement
   when the row it just read shows a use within the minute; the conditional update stays for
   the race between two requests. Sessions already skipped theirs.
+- 2026-12-16, Axel: confirmed. `createAuth({ protect })` stays.

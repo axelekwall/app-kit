@@ -72,3 +72,8 @@ Active: none.
 - 2026-12-14: handover. #60 and #61 open, CI and reviews in the stack summary on #61. Next:
   the owner merges the stack bottom-up, then a release pull request; then bikestack swaps its
   copy for the import (CHANGELOG, Upgrade).
+- 2026-12-16: rebased onto `main` after #59 (vite-plus 1.10.0), which took D33. The auth
+  entries are now D34 (#60) and D35 (#61). The owner confirmed four points on the pull
+  requests: the renumbering, the scope column checked by length (D34), `createAuth({ protect })`
+  (D35), and a `read` key may POST `/mcp`. Next: the owner merges the stack bottom-up, then a
+  release pull request.
