@@ -365,7 +365,7 @@ export function createAuthStore({
       db
         .update(accessKeys)
         .set({ lastUsedAt: iso(at) })
-        .where(usable),
+        .where(and(usable, staleOrNull(accessKeys.lastUsedAt, at))),
     ])
     const keyId = inserted[0]?.keyId
     if (keyId === undefined || keyId === null) return null

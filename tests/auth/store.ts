@@ -93,6 +93,21 @@ export function storeTests(database: () => Promise<AppDatabase>): void {
       expect(await store.authenticateBearer(MASTER)).toBeNull()
     })
 
+    test("signing in records the last use at most once a minute, as Bearer use does", async () => {
+      const { store, clock } = await setup()
+      const created = await issued(store, "read")
+      const start = new Date(clock.now).toISOString()
+      expect(await store.authenticateBearer(created.key)).not.toBeNull()
+
+      clock.now += TOUCH_INTERVAL_MS / 2
+      expect(await store.openSession(created.key, "browser")).not.toBeNull()
+      expect((await store.listKeys())[0]?.lastUsedAt).toBe(start)
+
+      clock.now += TOUCH_INTERVAL_MS
+      expect(await store.openSession(created.key, "browser")).not.toBeNull()
+      expect((await store.listKeys())[0]?.lastUsedAt).toBe(new Date(clock.now).toISOString())
+    })
+
     test("are refused by name, scope and expiry before anything is stored", async () => {
       const { store, clock } = await setup()
       expect(await store.createKey({ name: "  ", scope: "read", expiresAt: null })).toMatchObject({
