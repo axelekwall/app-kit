@@ -19,8 +19,28 @@ export {
 } from "./config.ts"
 export { isAppName, MASTER_KEY_MIN_LENGTH } from "./crypto.ts"
 export { type AuthEnv, type AuthVariables } from "./middleware.ts"
-export { BUILT_IN_SCOPES, isBuiltInScope, type BuiltInScope } from "./scopes.ts"
-export { createAuth, useAuth, type Auth, type AuthOptions } from "./setup.ts"
+export {
+  BUILT_IN_SCOPES,
+  isBuiltInScope,
+  METHODS,
+  scopeTableProblems,
+  type AppScopeRule,
+  type AppScopes,
+  type BuiltInScope,
+  type Method,
+  type ScopeSet,
+} from "./scopes.ts"
+export {
+  createAuth,
+  issueKey,
+  requireMaster,
+  revokeKey,
+  useAuth,
+  type Auth,
+  type AuthOptions,
+  type IssuedKey,
+  type IssueKeyResult,
+} from "./setup.ts"
 export {
   KEY_NAME_MAX_LENGTH,
   SESSION_LIFETIME_MS,

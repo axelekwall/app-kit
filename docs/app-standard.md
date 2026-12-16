@@ -133,16 +133,35 @@ sign-out and the Access page move under it and #18 decides the names.
 - There is one kind of key. The same key can sign in a browser or be sent as
   `Authorization: Bearer` from a script or MCP client.
 - **Scopes:** a scope is a rule over methods and routes, checked in one place.
-  - `read` allows safe methods only (`GET`, `HEAD`).
+  - `read` allows safe methods only (`GET`, `HEAD`), and `POST /mcp`, where the MCP server
+    lists and runs only the read tools for it.
   - `write` allows everything except key management.
   - Managing keys always needs a session opened with the master key.
-  - An app can add scopes of its own that allow only a named route prefix, such as a `peer`
-    scope allowing only `GET /peer/v1/*` for another instance. App scopes are Bearer-only and
-    cannot open a session.
+  - An app can add scopes of its own, such as a `peer` scope allowing only `GET /peer/v1/*` for
+    another instance. They are a table of rules the app passes to `createAuth` as data: each
+    scope is a list of rules, and a rule is a set of methods and a path, exact or ending in
+    `/*` (which also matches the path without it). No regular expressions; a rule that names
+    `GET` also allows `HEAD`. Scope names are a typed union. Paths needing credentials are
+    `/api`, `/mcp` and the prefixes the app passes as `protect`, and every rule lies inside
+    them, so removing a scope never makes a path public. The table is checked at setup: no name
+    of the module's own (`read`, `write`, `master`) and no rule reaching `/login`, `/logout` or
+    `/access`. App scopes are Bearer-only and cannot open a session; the Access page offers them
+    when a key is created, shows such a key without a sign-in link, and marks a key `disabled`
+    once its scope is gone.
 - **Creating a key:** the app shows it once, as text, as a sign-in link
   (`<PUBLIC_URL>/login#key=…`) and as a QR code. The key is in the URL fragment, so it never
   reaches a server log. The sign-in page posts it and then removes it from the address bar.
 - **Revoking a key** ends every session the key opened.
+- **From the app's own code:** `issueKey` and `revokeKey` do what the Access page does, for an
+  app route that manages keys. Such a route sits behind `requireMaster()`, which lets through
+  only a session opened with the master key. There is no HTTP endpoint for creating keys
+  beyond the Access page. Key routes use unsafe methods (`POST`, `DELETE`), which the CSRF
+  check covers.
+- **In handlers:** `c.var.principal` is who the request is from: the key's id, name and scope,
+  or the master key, and the session when there is one. Its scope is checked only on protected
+  paths; on a public path it is who sent the request, nothing more.
+- **Last used** is written at most once a minute per key, and a key used within that minute
+  costs no write at all.
 
 ### Storage and rotation
 
@@ -173,7 +192,10 @@ binding on the sign-in endpoint is allowed as an extra.
 - **CSRF:** cookie-authenticated unsafe requests must carry a matching `Origin` (Hono's `csrf()`).
   Bearer requests are exempt.
 - **Locally:** with `AUTH=none` under `cf dev` or on loopback, cookies cannot be `Secure` over
-  plain HTTP, so the auth module is off.
+  plain HTTP, so the auth module is off. On Workers the app's Worker entry says whether it runs
+  under `cf dev`, with Vite's build-time constants
+  (`import.meta.env.DEV && import.meta.env.MODE === "development"`), and passes that to
+  `readAuthConfig`; a deployed build has them replaced with false.
 - **Framing:** every response carries `Content-Security-Policy: frame-ancestors 'none'`.
 - **Body limit:** the sign-in and other auth form endpoints accept only small bodies (a few KiB)
   and answer 413 beyond that.
@@ -199,7 +221,9 @@ sessions(id, id_hash, key_id | null, master_fingerprint, user_agent,
 ```
 
 Every table's primary key is a UUIDv7 `id`. `sessions.id_hash` is unique and is what a cookie is
-looked up by; the `id` is what the Access page and its "end session" action refer to.
+looked up by; the `id` is what the Access page and its "end session" action refer to. The
+package ships them as `migrations/auth/`, which the app copies into its own migrations.
+`access_keys.scope` is checked for length only, since the app's scopes are its own.
 
 ### MCP clients
 

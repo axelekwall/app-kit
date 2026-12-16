@@ -19,7 +19,7 @@ import type { AuthEnv } from "./middleware.ts"
 import { AccessPage, type AccessPageProps, EXPIRY_CHOICES } from "./pages/access.tsx"
 import { renderPage } from "./pages/layout.tsx"
 import { SignInPage } from "./pages/sign-in.tsx"
-import { isBuiltInScope } from "./scopes.ts"
+import type { ScopeSet } from "./scopes.ts"
 import type { AuthStore } from "./store.ts"
 
 export interface AuthRoutesOptions {
@@ -28,6 +28,7 @@ export interface AuthRoutesOptions {
   readonly now: () => Date
   /** The app's name as its pages show it. */
   readonly title: string
+  readonly scopes: ScopeSet
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -37,7 +38,13 @@ function field(body: Record<string, unknown>, name: string): string {
   return typeof value === "string" ? value : ""
 }
 
-export function authRoutes({ store, publicUrl, now, title }: AuthRoutesOptions): Hono<AuthEnv> {
+export function authRoutes({
+  store,
+  publicUrl,
+  now,
+  title,
+  scopes,
+}: AuthRoutesOptions): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>()
 
   // Mounted at the root, so a path-less `use` would reach every route in the app.
@@ -98,6 +105,9 @@ export function authRoutes({ store, publicUrl, now, title }: AuthRoutesOptions):
     const page = (
       <AccessPage
         app={title}
+        scopes={scopes.names
+          .filter((name) => !scopes.opensSession(name))
+          .map((name) => ({ name, rules: scopes.describe(name) }))}
         keys={keys}
         sessions={sessions}
         currentSessionId={currentSessionId}
@@ -114,7 +124,7 @@ export function authRoutes({ store, publicUrl, now, title }: AuthRoutesOptions):
     const name = field(body, "name")
     const scope = field(body, "scope")
     const expiry = EXPIRY_CHOICES.find((choice) => choice.value === field(body, "expires"))
-    if (!isBuiltInScope(scope) || expiry === undefined) {
+    if (!scopes.has(scope) || expiry === undefined) {
       return showAccess(c, { problem: "Choose a scope and an expiry from the lists." }, 400)
     }
     const created = await store.createKey({
@@ -123,7 +133,7 @@ export function authRoutes({ store, publicUrl, now, title }: AuthRoutesOptions):
       expiresAt: expiry.days === null ? null : new Date(now().getTime() + expiry.days * DAY_MS),
     })
     if (!created.ok) return showAccess(c, { problem: created.problem }, 400)
-    const link = `${publicUrl.origin}/login#key=${created.key}`
+    const link = scopes.opensSession(scope) ? `${publicUrl.origin}/login#key=${created.key}` : null
     return showAccess(c, { created: { name: name.trim(), key: created.key, link } }, 201)
   })
 

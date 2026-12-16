@@ -8,6 +8,7 @@
 import { afterEach, describe } from "vite-plus/test"
 
 import type { AppDatabase } from "../../src/sqlite/index.ts"
+import { additionsTests } from "./additions.ts"
 import { flowTests } from "./flow.ts"
 import { middlewareTests } from "./middleware.ts"
 import { routesTests } from "./routes.ts"
@@ -37,5 +38,6 @@ export function describeAuth(target: string, open: () => Promise<AuthTestDatabas
     describe("middleware", () => middlewareTests(database))
     describe("routes", () => routesTests(database))
     describe("flow", () => flowTests(database))
+    describe("additions", () => additionsTests(database))
   })
 }

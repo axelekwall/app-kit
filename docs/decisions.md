@@ -964,3 +964,56 @@ choice.
   refuses a master key with a line break, which the sign-in page's password field would drop,
   so the owner could never sign in with it.
 - 2026-12-16, Axel: confirmed. The scope column is checked by length.
+
+## D35 — App scopes, `issueKey`, the guard, the principal and last-used writes
+
+**Date:** 2026-12-14 · **Status:** accepted-by-default
+
+Implementation choices in the second pull request of #42's stack ([plan](plans/auth.md)),
+inside the owner's decisions of 2026-12-14 on the issue.
+
+- **A rule's path is exact, or ends in `/*`, which also matches the path without it**
+  (`/peer/v1/*` allows `/peer/v1`), as Hono's routing and the module's own path classes treat
+  a prefix. Paths are plain segments: no other `*`, no `.` or `..`, no `%`, no trailing `/`,
+  compared with the decoded path the router matches.
+- **A rule that names `GET` also allows `HEAD`**, since Hono answers `HEAD` with the `GET`
+  handler; a rule that wants `HEAD` alone names it.
+- **The table is checked when auth is set up, and a bad one throws** with every problem
+  named: names of lowercase letters, digits and hyphens up to 64 characters (the column's
+  check), none of `read`, `write` or `master`, at least one rule per scope and one method per
+  rule, and no rule that reaches `/login`, `/logout` or `/access` (so `/*` is refused).
+- **The paths that need credentials are `/api`, `/mcp` and the prefixes the app lists in
+  `protect`, and every app-scope rule must lie inside one of them.** The protected paths are
+  kept apart from the grants, so removing a scope disables its keys and never turns its paths
+  public; deriving them from the rules would have. Those paths answer in JSON. `read` and
+  `write` reach them by their own rules; the master key's session reaches all of them.
+- **Outside those paths `c.var.principal` is set, but its scope was not checked**: on a public
+  path the middleware lets every request through and still says who sent it. A handler there
+  that wants a scope checks it, or the app protects the path.
+- **A key with an app scope gets no sign-in link**: the Access page shows the key with Bearer
+  instructions and no QR code, and `issueKey` returns `link: null`. Its status on the Access
+  page is `disabled` once the app no longer has its scope; it can still be revoked.
+- **`requireMaster()` is for unsafe methods.** The CSRF check covers those and the session
+  cookie is `SameSite=Lax`, so a key route on `GET` could be reached from another site's link.
+  The guard does not refuse `GET` itself; the doc comment and the standard say so.
+- **A key whose stored scope the app no longer has authenticates nothing**, and the store
+  refuses to write a scope the app does not have.
+- **`useAuth` does not check the app's `AuthEnv` against the auth's scope union.** Apps type
+  their Hono app with `AuthEnv<S>` from the same `S`; a second declaration that drifts is a
+  type error in the app's own handlers at worst, not a hole, since the store refuses unknown
+  scopes at runtime.
+- **`issueKey` and `revokeKey` are functions over the `Auth` that `createAuth` returns**, and
+  `issueKey`'s result carries the sign-in link with the key in the fragment, as the Access
+  page shows it. Nothing stores or logs the key.
+- **`requireMaster()` fails closed:** no credentials get 401; a Bearer key of any scope, a
+  session opened with an issued key, and a request with no principal at all (auth off, or the
+  guard used before `useAuth`) get 403. Under `AUTH=none` there is no master key and no store,
+  so key management cannot run anyway.
+- **"The principal is passed to handlers" is `c.var.principal`**, as bikestack already set it,
+  now typed with the app's scope union through `AuthEnv<S>`, `Auth<S>` and `Principal<S>`. A
+  wrapper that passed it as an argument would duplicate what Hono's context already carries.
+- **Last-used writes:** bikestack already wrote `last_used_at` at most once a minute, through a
+  conditional update that ran on every Bearer request. The Bearer path now skips the statement
+  when the row it just read shows a use within the minute; the conditional update stays for
+  the race between two requests. Sessions already skipped theirs.
+- 2026-12-16, Axel: confirmed. `createAuth({ protect })` stays.

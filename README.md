@@ -34,7 +34,7 @@ the package is [docs/plan.md](docs/plan.md).
 | `@axelekwall/app-kit/sqlite/vitest` | `d1TestMigrations`: the migrations for the Cloudflare Vitest plugin's `applyD1Migrations`, read in Drizzle Kit's layout, refusing an empty list | In `vite.config.ts`, with `@cloudflare/vitest-plugin` |
 | `@axelekwall/app-kit/sqlite/testing` | `describeDatabaseContract`, the behaviour suite both targets pass | In an app's tests, on workerd and on Node |
 | `@axelekwall/app-kit/server` | The app contract's middleware: `hostCheck`, `frameAncestorsNone`, `bodyLimitOf`, and the order they go in | `import`, with `hono` as the app's own dependency |
-| `@axelekwall/app-kit/auth` | The auth module: `createAuth` and `useAuth` for keys, sessions, scopes and the sign-in and Access pages; `readAuthConfig` for `AUTH` and `MASTER_KEY`. Its tables are `migrations/auth/`, which the app copies into its own migrations | `import`, with `hono` and `drizzle-orm` as the app's own dependencies |
+| `@axelekwall/app-kit/auth` | The auth module: `createAuth` and `useAuth` for keys, sessions, the app's own scopes and the sign-in and Access pages; `issueKey`, `revokeKey` and the `requireMaster()` guard; `readAuthConfig` for `AUTH` and `MASTER_KEY`. Its tables are `migrations/auth/`, which the app copies into its own migrations | `import`, with `hono` and `drizzle-orm` as the app's own dependencies |
 | `@axelekwall/app-kit/testing` | `temporaryDatabase`, a migrated file in a temporary directory; `authRequest`, `sessionCookieOf` and `errorCode` for tests behind `/auth` | In an app's Node tests |
 | `/runtime` | Runtime entry points | Planned: [docs/plan.md](docs/plan.md#the-package) |
 
