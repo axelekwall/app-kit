@@ -15,7 +15,7 @@
 
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, readFileSync } from "node:fs"
+import { readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 
 import { describe, expect, test } from "vite-plus/test"
@@ -77,7 +77,10 @@ function privateDetailsIn(text: string, names: ReadonlySet<string>): Problem[] {
   return problems
 }
 
-/** Each tracked file's staged text, read in one `git cat-file` call. */
+/**
+ * Each tracked path's staged text, read in one `git cat-file` call. A
+ * submodule (a gitlink) has no text here: only its path is checked.
+ */
 function stagedTexts(): Map<string, string> {
   const entries = execFileSync("git", ["ls-files", "-z", "--stage"], {
     cwd: ROOT,
@@ -88,20 +91,26 @@ function stagedTexts(): Map<string, string> {
     .map((entry) => {
       // A path may itself hold a tab: only the first one ends the metadata.
       const tab = entry.indexOf("\t")
-      return { path: entry.slice(tab + 1), blob: entry.slice(0, tab).split(" ")[1] ?? "" }
+      const [mode, blob = ""] = entry.slice(0, tab).split(" ")
+      return { path: entry.slice(tab + 1), blob, gitlink: mode === "160000" }
     })
+  const files = entries.filter((entry) => !entry.gitlink)
   const batch = execFileSync("git", ["cat-file", "--batch"], {
     cwd: ROOT,
-    input: entries.map((entry) => entry.blob).join("\n") + "\n",
+    input: files.map((entry) => entry.blob).join("\n") + "\n",
     maxBuffer: 1 << 30,
   })
-  const texts = new Map<string, string>()
+  const texts = new Map(entries.map((entry) => [entry.path, ""]))
   let offset = 0
-  for (const { path } of entries) {
+  for (const { path, blob } of files) {
     const headerEnd = batch.indexOf(0x0a, offset)
-    const size = Number(batch.subarray(offset, headerEnd).toString().split(" ")[2])
-    texts.set(path, batch.subarray(headerEnd + 1, headerEnd + 1 + size).toString("utf8"))
-    offset = headerEnd + 1 + size + 1
+    const header = batch.subarray(offset, headerEnd).toString()
+    const [sha, type, size = "x"] = header.split(" ")
+    if (sha !== blob || type !== "blob" || !/^\d+$/.test(size)) {
+      throw new Error(`git cat-file gave "${header}" for ${path}`)
+    }
+    texts.set(path, batch.subarray(headerEnd + 1, headerEnd + 1 + Number(size)).toString("utf8"))
+    offset = headerEnd + 1 + Number(size) + 1
   }
   return texts
 }
@@ -139,7 +148,9 @@ describe("the tracked files", () => {
     const found = new Set<string>()
     for (const [path, stagedText] of staged) {
       const texts = [stagedText]
-      if (existsSync(join(ROOT, path))) texts.push(readFileSync(join(ROOT, path), "utf8"))
+      const file = join(ROOT, path)
+      if (statSync(file, { throwIfNoEntry: false })?.isFile())
+        texts.push(readFileSync(file, "utf8"))
       const known = KNOWN_LEAKS.get(path)
       for (const text of texts) {
         if (text.includes("\0")) continue
