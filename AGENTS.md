@@ -195,9 +195,10 @@ with `--force-with-lease`, and retarget the lowest open pull request to `main`. 
 created as GitHub stacked pull requests (`gh stack`) merges in one action instead: merging its
 top pull request merges every pull request below it, through GitHub's asynchronous merge.
 
-**One agent per stack at a time.** The plan's progress log has an `Active:` line naming the
-agent and the machine. Check it before starting; set it when you start and clear it when you
-hand over.
+**One agent per stack at a time.** The plan's progress log has an `Active:` line naming only
+the agent working on the stack (`Active: Claude Code.`), or `Active: none.` when nobody is:
+never a machine, a folder or a session. Check it before starting; set it when you start and
+clear it when you hand over.
 
 **Session context and agent memory are not state. The repository and GitHub are.** Anything
 the next agent needs goes into the plan's progress log, a decision entry, a commit or a pull
