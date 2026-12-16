@@ -36,8 +36,13 @@ besides bumping the version and running the install and `kit:sync`.
 - **Last-used writes are skipped** for a Bearer key used within the last minute (D35).
 - **`hono` 5.0.3 is an optional peer dependency**, needed by an app that imports `/auth` or
   `/server`. `uqr` is a dependency, for the Access page's QR code.
+- **The `Active:` line names the agent only** (D37), in the shared block: `Active: Claude Code.`
+  or `Active: none.`, never a machine, a folder or a session.
 
 ### Upgrade
+
+- After `kit:sync`, trim any `Active:` line in the app's plans that names a machine, a folder
+  or a session to the agent's name, or to `Active: none.`.
 
 - In `pnpm-workspace.yaml`, set the catalog's `vite-plus` to `1.10.0` and its `vite` to
   `npm:@voidzero-dev/vite-plus-core@8.4.2000` in the same change, then `pnpm install`.
