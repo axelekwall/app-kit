@@ -2,8 +2,8 @@
 
 The shared base for the owner's small personal apps: infrastructure code, configuration bases,
 the reusable CI workflow, and the agent workflow that `app-kit sync` writes into each app.
-Apps pin an exact release's tarball. The apps are bikestack, homeflow and wowget's admin, checked
-out beside this repository (`../bikestack`, `../homeflow`, `../wowget`).
+Apps pin an exact release's tarball. The apps are two private apps (the first app and the second
+app) and wowget's admin, usually checked out beside this repository (`../wowget`).
 
 Read these when the task calls for them:
 
@@ -12,8 +12,9 @@ Read these when the task calls for them:
   of work.
 - `docs/plans/`: the plan for the current phase, with its progress log.
 - `docs/decisions.md`: why each contested choice was made.
-- `../bikestack`: the source of the first release. Its code and tests are copied from there;
-  read it, but change it only through a pull request in that repository.
+- A sibling checkout of the first app, where there is one: the source of the first release. Its
+  code and tests are copied from there; read it, but change it only through a pull request in
+  that repository.
 - `../wowget/service`: the reference for the Workers toolchain and CI. Read it; change it only
   through a pull request there.
 
