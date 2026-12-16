@@ -7,14 +7,15 @@
  * word hides it from a reader, not from someone who guesses it: the point is
  * that the guard itself is not a leak.
  *
- * Every tracked text file is split into lower-cased runs of letters and
- * digits, and each run's hash is compared with the list, so a possessive, a
- * capitalised form or a key prefix such as `<name>_` is caught too.
+ * Every tracked path, and each tracked text file as staged and as in the
+ * working tree, is split into lower-cased runs of letters and digits, and each
+ * run's hash is compared with the list, so a possessive, a capitalised form or
+ * a key prefix such as `<name>_` is caught too.
  */
 
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { describe, expect, test } from "vite-plus/test"
@@ -28,84 +29,134 @@ const PRIVATE_NAMES = new Set([
 ])
 
 /**
- * Known leaks not fixed yet: the number of lines in a file that may still hold
- * a private name, with the reason. Any other count fails, so a new mention is
- * caught and a fixed file must leave this list. Home paths are never excused.
+ * Known leaks not fixed yet: per file, the SHA-256 of each line (trimmed) that
+ * may still hold a private name, and the reason. Any other line with a name
+ * fails, and so does a listed file that no longer has every listed line, so a
+ * fixed file must leave this list. Home paths are never excused.
  */
 const KNOWN_LEAKS = new Map([
-  ["src/cli/sync.test.ts", { lines: 6, reason: "fixture app names, renamed in their own change" }],
+  [
+    "src/cli/sync.test.ts",
+    {
+      reason: "fixture app names, renamed in their own change",
+      lines: new Set([
+        "aa3e3e6544bb03a8456f125512d6666da64f0df58d531e00562594d50715d88d",
+        "f44cb2f92198e52b83aa786fa1d42ced2520aefb33923fcdf018dd3fbbf5c151",
+        "5ae7fd99ad79b7d28e70c579624af56102b663d06566e0b19664252eedb87e82",
+        "d7920f9a8cd5c250c1fea502e7d0d802ba303054a2a8a3dd7bb4617bfc096a27",
+        "09417bde9bd57f22f90ef908d039cf6710dd63a213bd7057ea8c6ee8248c1704",
+      ]),
+    },
+  ],
 ])
 
 /** A home folder on Linux or macOS, with a user name after it. */
-const HOME_PATH = /\/(?:home|Users)\/[\w.-]+\//
+const HOME_PATH = /\/(?:home|Users)\/[\w.-]+/
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
-/** The problems in one file's text: each private name's line, and each home path's. */
-function privateDetailsIn(text: string, names: ReadonlySet<string>): string[] {
-  const problems: string[] = []
+const hasName = (text: string, names: ReadonlySet<string>) =>
+  (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).some((word) => names.has(sha256(word)))
+
+interface Problem {
+  line: number
+  kind: "name" | "home path"
+  /** SHA-256 of the line, trimmed, to match it against `KNOWN_LEAKS`. */
+  hash: string
+}
+
+/** The lines of one file's text that hold a private name or a home path. */
+function privateDetailsIn(text: string, names: ReadonlySet<string>): Problem[] {
+  const problems: Problem[] = []
   text.split("\n").forEach((line, index) => {
-    const words = new Set(line.toLowerCase().match(/[a-z0-9]+/g) ?? [])
-    if ([...words].some((word) => names.has(sha256(word)))) {
-      problems.push(`line ${index + 1}: a private repository's name`)
-    }
-    if (HOME_PATH.test(line)) problems.push(`line ${index + 1}: a home path`)
+    const hash = sha256(line.trim())
+    if (hasName(line, names)) problems.push({ line: index + 1, kind: "name", hash })
+    if (HOME_PATH.test(line)) problems.push({ line: index + 1, kind: "home path", hash })
   })
   return problems
+}
+
+/** Each tracked file's staged text, read in one `git cat-file` call. */
+function stagedTexts(): Map<string, string> {
+  const entries = execFileSync("git", ["ls-files", "-z", "--stage"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter(Boolean)
+    .map((entry) => {
+      const [meta = "", path = ""] = entry.split("\t")
+      return { path, blob: meta.split(" ")[1] ?? "" }
+    })
+  const batch = execFileSync("git", ["cat-file", "--batch"], {
+    cwd: ROOT,
+    input: entries.map((entry) => entry.blob).join("\n") + "\n",
+    maxBuffer: 1 << 30,
+  })
+  const texts = new Map<string, string>()
+  let offset = 0
+  for (const { path } of entries) {
+    const headerEnd = batch.indexOf(0x0a, offset)
+    const size = Number(batch.subarray(offset, headerEnd).toString().split(" ")[2])
+    texts.set(path, batch.subarray(headerEnd + 1, headerEnd + 1 + size).toString("utf8"))
+    offset = headerEnd + 1 + size + 1
+  }
+  return texts
 }
 
 describe("privateDetailsIn", () => {
   const name = "exampleprivate"
   const names = new Set([sha256(name)])
+  const kinds = (text: string) => privateDetailsIn(text, names).map((p) => `${p.line} ${p.kind}`)
 
-  test("finds a listed name in any case and inside other words' punctuation", () => {
-    expect(privateDetailsIn(`From ${name}'s copy.`, names)).toEqual([
-      "line 1: a private repository's name",
-    ])
-    expect(privateDetailsIn(`one\n\`${name.toUpperCase()}_key\``, names)).toEqual([
-      "line 2: a private repository's name",
-    ])
+  test("finds a listed name in any case and next to punctuation", () => {
+    expect(kinds(`From ${name}'s copy.`)).toEqual(["1 name"])
+    expect(kinds(`one\n\`${name.toUpperCase()}_key\``)).toEqual(["2 name"])
   })
 
-  test("finds a home path on Linux and macOS", () => {
+  test("finds a home path on Linux and macOS, with or without a folder after it", () => {
     for (const home of ["home", "Users"]) {
-      expect(privateDetailsIn(`cd /${home}/someone/dev`, names)).toEqual(["line 1: a home path"])
+      expect(kinds(`cd /${home}/someone/dev`)).toEqual(["1 home path"])
+      expect(kinds(`cd /${home}/someone`)).toEqual(["1 home path"])
     }
   })
 
   test("passes text with neither", () => {
-    expect(privateDetailsIn("The first app's copy, in ~/.cache or /usr/local/bin.", names)).toEqual(
-      [],
-    )
+    expect(kinds("The first app's copy, in ~/.cache, /home/<user>/ or /usr/local/bin.")).toEqual([])
   })
 })
 
 describe("the tracked files", () => {
-  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" })
-    .split("\0")
-    .filter(Boolean)
+  const staged = stagedTexts()
 
-  test("hold no private repository's name and no home path", () => {
-    const found: string[] = []
-    for (const path of tracked) {
-      const text = readFileSync(join(ROOT, path), "utf8")
-      if (text.includes("\0")) continue
-      let problems = privateDetailsIn(text, PRIVATE_NAMES)
-      const known = KNOWN_LEAKS.get(path)
-      if (known) {
-        const names = problems.filter((problem) => problem.endsWith("name"))
-        if (names.length === known.lines) {
-          problems = problems.filter((problem) => !problem.endsWith("name"))
-        } else {
-          found.push(`${path}, ${names.length} lines with a name, ${known.lines} in KNOWN_LEAKS`)
-        }
-      }
-      for (const problem of problems) found.push(`${path}, ${problem}`)
-    }
-    expect(found).toEqual([])
+  test("have no private repository's name in their paths", () => {
+    expect([...staged.keys()].filter((path) => hasName(path, PRIVATE_NAMES))).toEqual([])
   })
 
-  test("list only known leaks in files that are still tracked", () => {
-    for (const path of KNOWN_LEAKS.keys()) expect(tracked).toContain(path)
+  test("hold no private repository's name and no home path, staged or in the working tree", () => {
+    const found = new Set<string>()
+    for (const [path, stagedText] of staged) {
+      const texts = [stagedText]
+      if (existsSync(join(ROOT, path))) texts.push(readFileSync(join(ROOT, path), "utf8"))
+      const known = KNOWN_LEAKS.get(path)
+      for (const text of texts) {
+        if (text.includes("\0")) continue
+        const problems = privateDetailsIn(text, PRIVATE_NAMES)
+        for (const { line, kind, hash } of problems) {
+          if (kind === "name" && known?.lines.has(hash)) continue
+          found.add(`${path}, line ${line}: a ${kind === "name" ? "private name" : kind}`)
+        }
+        if (known) {
+          const left = new Set(problems.filter((p) => p.kind === "name").map((p) => p.hash))
+          const fixed = [...known.lines].filter((hash) => !left.has(hash)).length
+          if (fixed > 0) found.add(`${path}: ${fixed} known leaks fixed; update KNOWN_LEAKS`)
+        }
+      }
+    }
+    expect([...found]).toEqual([])
+  })
+
+  test("list known leaks only in files that are still tracked", () => {
+    for (const path of KNOWN_LEAKS.keys()) expect([...staged.keys()]).toContain(path)
   })
 })
