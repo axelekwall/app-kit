@@ -1,5 +1,5 @@
 /**
- * What the auth module adds to bikestack's: app scopes as a table of rules,
+ * What the auth module adds to the first app's: app scopes as a table of rules,
  * `issueKey` and `revokeKey` behind `requireMaster()`, the principal in the
  * app's handlers, and last-used writes skipped within the interval.
  */

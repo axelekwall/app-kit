@@ -2,8 +2,8 @@
 
 The shared base for the owner's small personal apps: infrastructure code, configuration bases,
 the reusable CI workflow, and the agent workflow that `app-kit sync` writes into each app.
-Apps pin an exact release's tarball. The apps are bikestack, homeflow and wowget's admin, checked
-out beside this repository (`../bikestack`, `../homeflow`, `../wowget`).
+Apps pin an exact release's tarball. The apps are two private apps (the first app and the second
+app) and wowget's admin, usually checked out beside this repository (`../wowget`).
 
 Read these when the task calls for them:
 
@@ -12,15 +12,19 @@ Read these when the task calls for them:
   of work.
 - `docs/plans/`: the plan for the current phase, with its progress log.
 - `docs/decisions.md`: why each contested choice was made.
-- `../bikestack`: the source of the first release. Its code and tests are copied from there;
-  read it, but change it only through a pull request in that repository.
+- A sibling checkout of the first app, where there is one: the source of the first release. Its
+  code and tests are copied from there; read it, but change it only through a pull request in
+  that repository.
 - `../wowget/service`: the reference for the Workers toolchain and CI. Read it; change it only
   through a pull request there.
 
 ## This repository is public
 
-Commit nothing private: no secrets, no tailnet or host names, no details of the homelab, and
-nothing from the apps' data. Code and docs here describe the shared standard only.
+Commit nothing private: no secrets, no tailnet, host or machine names, no local paths, no names
+of private repositories, no details of the homelab, and nothing from the apps' data. The
+private apps are "the first app" and "the second app" here. Code and docs describe the shared
+standard only. `tests/private-details.test.ts` fails on a private name or a home path in a
+tracked file (D37).
 
 ## Commands
 
@@ -194,9 +198,10 @@ with `--force-with-lease`, and retarget the lowest open pull request to `main`. 
 created as GitHub stacked pull requests (`gh stack`) merges in one action instead: merging its
 top pull request merges every pull request below it, through GitHub's asynchronous merge.
 
-**One agent per stack at a time.** The plan's progress log has an `Active:` line naming the
-agent and the machine. Check it before starting; set it when you start and clear it when you
-hand over.
+**One agent per stack at a time.** The plan's progress log has an `Active:` line naming only
+the agent working on the stack (`Active: Claude Code.`), or `Active: none.` when nobody is:
+never a machine, a folder or a session. Check it before starting; set it when you start and
+clear it when you hand over.
 
 **Session context and agent memory are not state. The repository and GitHub are.** Anything
 the next agent needs goes into the plan's progress log, a decision entry, a commit or a pull

@@ -41,8 +41,8 @@ Six findings change the issue's text. The design below follows the findings.
    form hard-codes `*.sql`. The object form works: `readD1Migrations({ projectPath,
    migrationsDir: "migrations", migrationsPattern: "migrations/*/migration.sql" })`.
 4. **The bookkeeping table holds names only** (source, ran). It records no hash, so neither
-   target can see that an applied migration was edited afterwards. bikestack and homeflow
-   refuse such a database today. That check moves to CI (see "The migration check").
+   target can see that an applied migration was edited afterwards. The first and second
+   apps refuse such a database today. That check moves to CI (see "The migration check").
 5. **A Kit table rebuild of a referenced table never works on D1** (ran, workerd). With
    `ON DELETE CASCADE` it silently empties the referencing tables; without an action it fails.
    `PRAGMA defer_foreign_keys` alone fixes neither. Two recipes that do work are below.
@@ -204,7 +204,7 @@ On `node:sqlite` (ran):
   rebuild of the cascading parent inside `BEGIN IMMEDIATE` with foreign keys on left `child`
   empty, as on D1.
 - On a connection whose foreign keys are still off, the same rebuild kept every child row.
-  bikestack migrates this way today, so its tests cannot see what D1 would do.
+  The first app migrates this way today, so its tests cannot see what D1 would do.
 - The `NO ACTION` rebuild failed with `defer_foreign_keys` on alone and succeeded with on and
   then off, as on D1. The subtree rebuild kept every row, as on D1.
 
@@ -264,12 +264,12 @@ This departs from the issue and the plan in four places, which the owner accepte
   functions in `/sqlite`;
 - the plan gives `/sqlite` only the open-and-migrate lifecycle; it also holds the contract
   types, error recognition and the guard helpers;
-- the plan leaves homeflow's transaction boundary to homeflow; the batch-only contract removes
+- the plan leaves the second app's transaction boundary to that app; the batch-only contract removes
   it, and this design describes the replacement.
 
 ## Module API
 
-Sketches, not final signatures. Names follow bikestack's where the thing already exists.
+Sketches, not final signatures. Names follow the first app's where the thing already exists.
 
 ### `/sqlite`
 
@@ -323,8 +323,8 @@ The migrations folder defaults to `migrations` and is a parameter wherever it is
 an app may keep it elsewhere.
 
 Adapters do not translate errors. `constraintViolationOf` recognises the driver's error where
-it is caught. This keeps the D1 adapter a plain Drizzle instance. bikestack's adapter
-translates at the source today, so bikestack changes its catch sites (D19).
+it is caught. This keeps the D1 adapter a plain Drizzle instance. The first app's adapter
+translates at the source today, so the first app changes its catch sites (D19).
 
 ### `/sqlite/d1`
 
@@ -367,7 +367,7 @@ export function readMigrations(dir: string): Migration[]
  */
 export function applyMigrations(file: DatabaseSync, migrations: readonly Migration[]): string[]
 
-/** bikestack's open lifecycle, on node:sqlite and d1_migrations. */
+/** The first app's open lifecycle, on node:sqlite and d1_migrations. */
 export function openDatabase(path: string, options: OpenOptions): OpenResult
 ```
 
@@ -376,7 +376,7 @@ foreign key, so a violation already in a file does not block later migrations, e
 rebuild that renumbers its rows. D1 has no such check inside the
 apply; `worker.yml` runs `PRAGMA foreign_key_check` after applying instead (D20).
 
-`openDatabase` keeps bikestack's steps and refusals, adapted:
+`openDatabase` keeps the first app's steps and refusals, adapted:
 
 1. Inspect on a read-only connection. Refuse `absent`, `unreadable`, and `newer-schema`: a
    name in `d1_migrations` that the shipped migrations do not contain. `changed-migration`
@@ -384,9 +384,9 @@ apply; `worker.yml` runs `PRAGMA foreign_key_check` after applying instead (D20)
    `d1_migrations` that holds tables goes to `adoptBaseline` (below) or is refused.
 2. If migrations are pending and the file holds data, `VACUUM INTO` a copy beside it and prune
    to the kept number.
-3. Set the busy timeout, the journal mode (WAL by default, an option for homeflow's rollback
-   journal) and `legacy_alter_table = OFF`, as bikestack does before migrating.
-4. `applyMigrations` with foreign keys **on**. This departs from bikestack, which migrates with
+3. Set the busy timeout, the journal mode (WAL by default, an option for the second app's rollback
+   journal) and `legacy_alter_table = OFF`, as the first app does before migrating.
+4. `applyMigrations` with foreign keys **on**. This departs from the first app, which migrates with
    them off. It makes a migration behave as it will on D1.
 5. `synchronous = NORMAL`, foreign keys on, and `nodeDatabase`.
 
@@ -407,7 +407,7 @@ export interface DatabaseUnderTest {
   dispose(): Promise<void>
 }
 
-/** The behaviour suite (bikestack's behaviour.ts, extended). */
+/** The behaviour suite (the first app's behaviour.ts, extended). */
 export function describeDatabaseContract(
   name: string,
   create: () => Promise<DatabaseUnderTest>,
@@ -425,7 +425,7 @@ The suite covers, on its own tables:
 - a multi-row insert over 100 parameters: it fails where `limitsBoundParameters` is true, and
   succeeds everywhere when chunked by `chunkRows`.
 
-bikestack's test of two independent connections to one file stays in the Node tests, since D1
+The first app's test of two independent connections to one file stays in the Node tests, since D1
 has no second connection.
 
 ### `/testing`
@@ -525,7 +525,7 @@ It refuses:
    recipes above rather than pattern-matching them;
 6. against `--base` (the pull request's base branch): a change to or removal of a migration
    that exists on the base, and a new migration that sorts before the newest one on the base.
-   This replaces the hash comparison bikestack and homeflow make at open time. `--squash`
+   This replaces the hash comparison the first and second apps make at open time. `--squash`
    allows exactly one replacement: every base migration removed and one baseline added, for
    the squash pull request. The base's migrations include Drizzle Kit 0.x's flat `*.sql`
    files, and, when the folder holds none on the base, those of a folder that has since left
@@ -571,10 +571,10 @@ The adoption notes for each app, written with the implementation:
 
 ## What each app must change
 
-bikestack and homeflow are private repositories, so this section stays at the level of the
+Both apps are private repositories, so this section stays at the level of the
 shared standard.
 
-### bikestack
+### The first app
 
 - Drizzle 0.45 → 1.0 rc and Kit 0.31 → 1.0 rc. Its proxy adapter changes to the new executor
   shape and is replaced by `nodeDatabase`; D1 gets `d1Database`.
@@ -591,7 +591,7 @@ shared standard.
 - Its behaviour suite is replaced by `describeDatabaseContract`, run on workerd and on Node.
 - Bun goes with #16, so `bun:sqlite` gives way to `node:sqlite`.
 
-### homeflow
+### The second app
 
 - Drizzle 0.45 → 1.0 rc and Kit 0.31 → 1.0 rc, from the synchronous bun-sqlite driver to
   `nodeDatabase` and `d1Database`. Every read and write in its store becomes async, not only
@@ -601,10 +601,10 @@ shared standard.
   becomes one batch whose first statement is the `nextRevision` guard on the revision it read,
   followed by the deletes and chunked inserts. A stale save fails as a not-null violation and
   writes nothing. A first save, with no revision row yet, inserts that row with
-  `ON CONFLICT DO NOTHING` first. homeflow's decision that introduced the boundary needs a
-  superseding decision in homeflow.
+  `ON CONFLICT DO NOTHING` first. The second app's decision that introduced the boundary needs
+  a superseding decision in that app.
 - Its open function moves onto `openDatabase` with the journal-mode option and its migrations
-  folder as the folder parameter. Its `changed-migration` refusal goes, like bikestack's, and
+  folder as the folder parameter. Its `changed-migration` refusal goes, like the first app's, and
   the CI check replaces it.
 - Its migrations are squashed the same way.
 
@@ -623,7 +623,7 @@ They are logged as D19 to D21 in `docs/decisions.md`.
 | Question | Decision | Entry |
 |---|---|---|
 | Departures from the issue and the plan | All four accepted, including the split by runtime | D19 |
-| Where errors are translated | Recognised at the catch site with `constraintViolationOf`; the D1 adapter stays plain Drizzle, and bikestack changes its catch sites | D19 |
+| Where errors are translated | Recognised at the catch site with `constraintViolationOf`; the D1 adapter stays plain Drizzle, and the first app changes its catch sites | D19 |
 | Edited migrations | The CI check only (rule 6); no hash table on either target | D20 |
 | Foreign keys during Node migrations | On, for parity with D1 | D20 |
 | Migrations in the standalone image | Bundled by the build step | D20 |

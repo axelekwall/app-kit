@@ -33,7 +33,7 @@ One entry per contested choice: what was picked and why. Agents add entries with
   `./tsconfig.json`.
 - **A base holds what both apps' files share.** Layer fences, `files.includes`, `paths`,
   `include`, `jsx` and Tailwind parsing stay in each app: they name the app's directories or
-  depend on its frontend. `resolveJsonModule`, which only bikestack sets, is in the base; it
+  depend on its frontend. `resolveJsonModule`, which only the first app sets, is in the base; it
   only allows more.
 - **Bun does not follow it** (found adopting `v0.1.1`, 2026-10-27). Bun's bundler and runtime
   read a relative `extends` but ignore one given by package name: on Bun 1.4.4 a base's
@@ -59,11 +59,11 @@ One entry per contested choice: what was picked and why. Agents add entries with
   carry, the drift test, and the app's `ci.yml`. Each says it is managed, where its format
   allows a comment.
 - **The blocks take no variables.** Their app-specific wording was rewritten instead: the review
-  step names "the rules above" rather than bikestack's persistence and layering rules; the
+  step names "the rules above" rather than the first app's persistence and layering rules; the
   dev-server bullet applies "where the repository has one"; and the guard paragraph says the
   owner protects `main` where the forge allows it and the agreement holds where it does not,
   without a decision number. The apps are private repositories on a plan with no branch
-  protection, and each records that in its own log (bikestack D21, homeflow D11).
+  protection, and each records that in its own log (the first app's D21, the second app's D11).
 
 ## D4 — `app-kit sync`: whole managed files, one block per file, `app-kit.json` required
 
@@ -90,9 +90,9 @@ One entry per contested choice: what was picked and why. Agents add entries with
 
 **Date:** 2026-10-23 · **Status:** accepted-by-default
 
-- **`image.yml` is bikestack's `ci.yml` with its names made inputs:** `app` (the binary, the
+- **`image.yml` is the first app's `ci.yml` with its names made inputs:** `app` (the binary, the
   image and the container), `image` (whether the image jobs run), `time-zone`, and two smoke
-  values that are bikestack's rather than the template's: `smoke-api-path`, an API path that
+  values that are the first app's rather than the template's: `smoke-api-path`, an API path that
   answers 401 without a session and 200 with one, and `smoke-stop-log`, the line logged on a
   clean shutdown. Empty skips the probe, so the template's own checks (health, the Host check,
   exit code 0 on SIGTERM) always run. The image goes to `ghcr.io/<owner>/<app>`.
@@ -106,7 +106,7 @@ One entry per contested choice: what was picked and why. Agents add entries with
   `<caller job> / verify`, which the required `verify` check would not match. Requiring
   `image-workflow / verify` instead would drop the duplicate run; that is a branch protection
   change for the owner.
-- **The image jobs are first exercised in bikestack's adoption pull request**, where the smoke
+- **The image jobs are first exercised in the first app's adoption pull request**, where the smoke
   test runs on the pull request before anything is published.
 
 ## D6 — Releases are tagged by a workflow on the merged bump
@@ -140,7 +140,7 @@ Codex's notes.
 Amends D7. With no automated reviewer, the agent's own pass was the only review before the
 owner's, and an agent reviewing its own diff reads it through its own intent. The shared
 workflow now adds a second review after that pass, by a reviewer with a fresh context: a
-subagent, or a new session of any agent. Homeflow already worked this way in its slice 4.
+subagent, or a new session of any agent. The second app already worked this way in its slice 4.
 
 - **The brief is the diff, the plan section and the rules**, not the author's conclusions. A
   reviewer handed the author's reading of the change tends to confirm it.
@@ -160,7 +160,7 @@ subagent, or a new session of any agent. Homeflow already worked this way in its
 
 **Date:** 2026-10-27 · **Status:** accepted-by-default (narrowing them is the owner's decision)
 
-Homeflow's review of `v0.1.1` found the shared allow list wider than the work needs:
+The second app's review of `v0.1.1` found the shared allow list wider than the work needs:
 `git push *` covered force pushes and remote deletes, `git stash *` covered dropping and
 clearing the stash every worktree shares, and `gh api --method GET *` let a later `-X DELETE`
 through. The list keeps routine work prompt-free and now closes those forms.
@@ -211,8 +211,8 @@ through. The list keeps routine work prompt-free and now closes those forms.
 
 **Date:** 2026-10-27 · **Status:** accepted-by-default
 
-Adopting `v0.1.1`, homeflow kept a section of rules that differ from the shared text, and
-bikestack moved app-specific text out of the blocks. The rules both apps follow are now shared;
+Adopting `v0.1.1`, the second app kept a section of rules that differ from the shared text, and
+the first app moved app-specific text out of the blocks. The rules both apps follow are now shared;
 what stays different is named by the app, in its own sections above the block, which the
 shared text defers to.
 
@@ -231,12 +231,12 @@ shared text defers to.
   merges; the agent replays.
 - **The browser check:** 1280 and 390 pixels, light and dark, the keyboard path through every
   new control, on the worktree's own server and database. The tool is the one the app names,
-  `playwright-cli` where it names none: bikestack uses `playwright-cli`, and homeflow's current
+  `playwright-cli` where it names none: the first app uses `playwright-cli`, and the second app's current
   build brief names another.
 - **Pull request descriptions** also name the plan section implemented and, for a UI change,
   what the browser check covered, and reference no local, untracked files.
 - **The decision log** defaults to `docs/decisions.md` with the next free D-number, unless the
-  app names another log, numbering or format above the block. Homeflow keeps per-slice logs and
+  app names another log, numbering or format above the block. The second app keeps per-slice logs and
   reserves numbers on `main` first.
 - **The dev-server bullet** overrides the global rule for other long-running processes too.
 - **The block's first section says where the workflow comes from**: the managed files,
@@ -249,7 +249,7 @@ shared text defers to.
 **Date:** 2026-10-27 · **Status:** accepted (the owner's decision)
 
 The generated `ci.yml` calls `image.yml` at `v<package version>`, not at a commit SHA. An app
-that pins every action by SHA, as bikestack does (its D36), records this call as an exception.
+that pins every action by SHA, as the first app does (its D36), records this call as an exception.
 The tag is the release: sync writes it from the installed package, so bumping the dependency
 and syncing moves the workflow with the rest of the kit, and the drift test fails if `ci.yml`
 alone moves. For the same reason an app's Dependabot ignores `axelekwall/app-kit*`.
@@ -390,7 +390,7 @@ is opt-in.
   added.
 - **Not exercised here.** app-kit has no Worker and no Dockerfile, so its own CI runs the
   workflow with `deploy` and `image` off. The dry run, the migrations, the deploy and the image
-  jobs first run in an app's adoption pull request, as the image jobs did in bikestack's.
+  jobs first run in an app's adoption pull request, as the image jobs did in the first app's.
 - **The generated `ci.yml` calls `worker.yml`** and passes `secrets: inherit`. Its `image`
   input now defaults to off, where `image.yml`'s defaulted to on, and `deploy` defaults to on, so
   an app moving from `image.yml` needs the four scripts or `"deploy": false`. The release's
@@ -507,8 +507,8 @@ The design is `docs/plans/db-contract.md`, for issue #17.
 
 - **Batch-only.** Shared code holds an `AppDatabase`: Drizzle's async SQLite database with
   `batch` and without `transaction`. D1 refuses `BEGIN`, so a write that depends on a read uses
-  a guard inside the batch or `.returning()` afterwards. This removes homeflow's transaction
-  boundary, which the plan had left to homeflow.
+  a guard inside the batch or `.returning()` afterwards. This removes the second app's transaction
+  boundary, which the plan had left to that app.
 - **Split by runtime:** `/sqlite` (Web APIs only), `/sqlite/d1`, `/sqlite/node` and
   `/sqlite/testing`. A Worker bundle never imports `node:sqlite`, and Node code never imports
   `cloudflare:*`. The issue had one `/sqlite` export for both adapters.
@@ -518,7 +518,7 @@ The design is `docs/plans/db-contract.md`, for issue #17.
   functions in `/sqlite`. The issue had `/sqlite` export it.
 - **Errors are recognised, not translated.** `constraintViolationOf` reads the driver's error
   where it is caught: D1's `(extended: SQLITE_CONSTRAINT_…)` message text or `node:sqlite`'s
-  `errcode`. The D1 adapter stays plain Drizzle. bikestack, which throws `ConstraintViolation`
+  `errcode`. The D1 adapter stays plain Drizzle. The first app, which throws `ConstraintViolation`
   from its adapter today, changes its catch sites.
 
 ## D20 — The migration standard: `d1_migrations` on both targets, checked in CI
@@ -536,7 +536,7 @@ The design is `docs/plans/db-contract.md`, for issue #17.
   off. A rebuild that would fail or delete rows on D1 then does the same in the Node tests.
 - **Migrations are bundled by the build step** into the standalone build; the image holds no
   `migrations/` folder.
-- **Journal mode is an `openDatabase` option**, WAL by default. homeflow keeps its rollback
+- **Journal mode is an `openDatabase` option**, WAL by default. The second app keeps its rollback
   journal.
 - **The cascade rule reports untestable tables.** The check replays migrations with a
   generated row per table. A table whose `CHECK` constraints refuse the generated row is
@@ -660,7 +660,7 @@ Inside D19 and D20, for `openDatabase` and `adoptBaseline` in `/sqlite/node`:
 - **A file with data is copied before adoption**, even with nothing else pending, since the
   copy is the only way back to Drizzle's journal.
 - **Old copies are pruned only after the migrations succeed, and a retry reuses the copy
-  taken for the same migration.** bikestack prunes before migrating, so a supervisor restarting
+  taken for the same migration.** The first app prunes before migrating, so a supervisor restarting
   a build whose migration fails would prune the copy from before the release. A failed
   migration rolls back, so the earlier copy still holds the file.
 - **Refusals on the writing connection come before the journal-mode switch**, so one found
@@ -822,12 +822,12 @@ Issue #43: pruning took any `<stem>.before-<anything>-<digits><ext>` for a copy,
 Issue #44, items 1 and 2.
 
 - **`workerPlugins(env, plugins)` wraps Vite+'s `lazyPlugins`** rather than copying
-  bikestack's gate (`serve`, or `production` mode). `lazyPlugins` skips the factory exactly
+  the first app's gate (`serve`, or `production` mode). `lazyPlugins` skips the factory exactly
   when Vite+ loads the config for its metadata (`check`, `lint`, `fmt`, the task lookup,
   editor tooling), which is when the plugin's emptying of `.cloudflare/output` does harm.
-  bikestack's gate also drops the plugin from a build in any mode but `production`, so
+  The first app's gate also drops the plugin from a build in any mode but `production`, so
   `cf build --mode staging` would build no Worker and say nothing.
-- **`test` and `standalone` modes get no plugin**, as in bikestack: Vitest's workerd project
+- **`test` and `standalone` modes get no plugin**, as in the first app: Vitest's workerd project
   uses the Vitest plugin, and the standalone Node build replaces the environments the
   Cloudflare plugin sets up. The mode says this without reading `process.env.VITEST`.
 - **The plugins come as a function**, so `/vite-plus` gains no dependency on
@@ -905,12 +905,12 @@ vite-plus 1.9.0 and 1.10.0 seemed to break the workerd tests: wowget#109 (Depend
   every app, but it changes a managed file for every app and is left to the owner. Until then an
   app's Dependabot ignores `vite-plus`: in wowget#109 it bumped `vite-plus` and left the core alias.
 
-## D34 — `/auth` and `/server` as extracted from bikestack
+## D34 — `/auth` and `/server` as extracted from the first app
 
 **Date:** 2026-12-14 · **Status:** accepted-by-default
 
 Implementation choices in the first pull request of #42's stack ([plan](plans/auth.md)). The
-behaviour is bikestack's; these are the places where moving it into the package needed a
+behaviour is the first app's; these are the places where moving it into the package needed a
 choice.
 
 - **Hono 5.0.3, an exact optional peer** and a dev dependency, as D22 does for Drizzle: an app
@@ -918,14 +918,14 @@ choice.
   was published on 2026-12-14, inside pnpm's default one-day release age, so
   `pnpm-workspace.yaml` excludes exactly `hono@5.0.3` from that rule until it is older.
 - **`uqr` is the package's first runtime dependency**, for the QR code of a new key's sign-in
-  link, as in bikestack. It is small, pure JavaScript and has no dependencies of its own.
-- **The app's name replaces `bikestack`.** `createAuth({ app })` takes a name of lowercase
+  link, as in the first app. It is small, pure JavaScript and has no dependencies of its own.
+- **The app's name replaces the first app's.** `createAuth({ app })` takes a name of lowercase
   letters and digits with single hyphens, at most 32 characters, checked at setup. Keys are
   `<app>_` and 32 random bytes in base64url, as the standard says, and the name is the Bearer
   realm; `title` is the name the pages show. The shape check of a key compares the prefix as
   text and the rest against a fixed pattern, so a name never becomes part of a regular
-  expression. For `app: "bikestack"` the keys, the HKDF purposes, the hashes and the cookie are
-  bikestack's, byte for byte.
+  expression. With the first app's name as `app`, the keys, the HKDF purposes, the hashes and the
+  cookie are the first app's, byte for byte.
 - **The tables ship as SQL**, in `migrations/auth/20261214120000_auth/migration.sql`, which an
   app copies into its own migrations, and `verify` holds them to `check-migrations`. The tests
   make their tables from that file on both targets. The Drizzle tables the store uses are
@@ -935,8 +935,8 @@ choice.
   The next pull request stores app scopes in that column, and SQLite cannot widen a check
   without rebuilding the table, which would ship as a second migration before any app had
   adopted the first. The store refuses a scope it does not know when it writes a key, and a key
-  whose stored scope is unknown authenticates nothing. bikestack's own table keeps its check
-  until bikestack adopts app scopes.
+  whose stored scope is unknown authenticates nothing. The first app's own table keeps its
+  check until it adopts app scopes.
 - **`/server` is middleware, not an app.** It exports `hostCheck`, `frameAncestorsNone`,
   `bodyLimitOf` and `errorBody`, and its module documents the order: request log, frame policy,
   `/healthz`, Host check, body limits, `useAuth`, then the app's routes. `/healthz` and the
@@ -945,7 +945,7 @@ choice.
   routes in their order, so an app cannot put them in the wrong order relative to each other.
 - **`AUTH=none` is decided by the app's entry point.** `readAuthConfig(settings, { dev })`
   accepts `none` only when `dev` is true, and under `dev` makes it the default when no master
-  key is set, as bikestack's Worker did. On Workers the app passes
+  key is set, as the first app's Worker did. On Workers the app passes
   `import.meta.env.DEV && import.meta.env.MODE === "development"` from its Worker entry. The
   package cannot read those constants itself: it ships built, and an app's build does not
   replace them inside a dependency. The standalone target's rule (`none` only on a loopback
@@ -954,11 +954,11 @@ choice.
   `errorCode`, `TEST_MASTER_KEY`), and import no Hono, which an app may not install. `/testing`
   as a whole stays Node-only, since `temporaryDatabase` is in it, so app-kit's workerd suite
   imports the helpers' module by path.
-- **Kept from bikestack, beyond the standard's text:** the `read` scope also allows
+- **Kept from the first app, beyond the standard's text:** the `read` scope also allows
   `POST /mcp`, where the MCP server lists and runs only the read tools for it; and the paths
   that need credentials are `/api/*` and `/mcp/*`, with everything else public for the SPA's
-  files. Both are bikestack's behaviour, kept unchanged in this pull request.
-- **Two fixes over bikestack's copy, from the reviews.** `frameAncestorsNone` copies a response
+  files. Both are the first app's behaviour, kept unchanged in this pull request.
+- **Two fixes over the first app's copy, from the reviews.** `frameAncestorsNone` copies a response
   whose headers cannot change (a `Response.redirect()`, a fetched response) instead of failing
   with a 500, and rewrites each policy of a header that holds several. `readAuthConfig`
   refuses a master key with a line break, which the sign-in page's password field would drop,
@@ -1009,11 +1009,39 @@ inside the owner's decisions of 2026-12-14 on the issue.
   session opened with an issued key, and a request with no principal at all (auth off, or the
   guard used before `useAuth`) get 403. Under `AUTH=none` there is no master key and no store,
   so key management cannot run anyway.
-- **"The principal is passed to handlers" is `c.var.principal`**, as bikestack already set it,
+- **"The principal is passed to handlers" is `c.var.principal`**, as the first app already set it,
   now typed with the app's scope union through `AuthEnv<S>`, `Auth<S>` and `Principal<S>`. A
   wrapper that passed it as an argument would duplicate what Hono's context already carries.
-- **Last-used writes:** bikestack already wrote `last_used_at` at most once a minute, through a
+- **Last-used writes:** the first app already wrote `last_used_at` at most once a minute, through a
   conditional update that ran on every Bearer request. The Bearer path now skips the statement
   when the row it just read shows a use within the minute; the conditional update stays for
   the race between two requests. Sessions already skipped theirs.
 - 2026-12-16, Axel: confirmed. `createAuth({ protect })` stays.
+
+## D37 — No private repository names or machine details in tracked files
+
+**Date:** 2026-12-16 · **Status:** accepted-by-default (the naming is the owner's decision)
+
+The repository is public, and its text named both private apps and, through the `Active:`
+rule, asked agents to write the machine they ran on into a plan.
+
+- **The private apps are "the first app" and "the second app".** The first app is the source
+  of the first release; the second is the other private app. A sentence that needs a path
+  says "a sibling checkout of the first app" or drops the path. The names stay in git history
+  and in old pull requests: nothing is rewritten.
+- **The `Active:` line names the agent only** (`Active: Claude Code.`), or `Active: none.`:
+  never a machine, a folder or a session. The rule is in the shared block, so it reaches every
+  app with the next release.
+- **A test guards it.** `tests/private-details.test.ts` reads every tracked path, and each
+  tracked file as staged and as in the working tree, and fails on a listed private name or on
+  a home path (`/home/<user>`, `/Users/<user>`). The staged copy is what the next commit
+  publishes; the working copy is what the developer sees.
+  The names are listed once, in that file, as SHA-256 hashes of the lower-cased name, compared
+  with the hash of each lower-cased run of letters and digits. That keeps the guard from
+  spelling the names, which a plain list or a regular expression would. A hash of a short word
+  only hides it from a reader; anyone who guesses the name can check it. Words joined to the
+  name without a separator are not caught.
+- **No exceptions.** Test fixtures use synthetic app names, so the guard excuses no file and
+  no line. A fixture that needs an app name makes one up.
+- **Not a pre-commit hook.** The test runs in `verify`, before every commit and in CI, which is
+  where the repository's other guards live.

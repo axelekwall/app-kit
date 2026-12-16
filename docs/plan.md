@@ -3,7 +3,8 @@
 How the [app standard](app-standard.md) reaches the apps that follow it. The standard says what
 an app is. `@axelekwall/app-kit` is one versioned package that carries it to every app: the
 shared code, the base configuration, the CI workflow and the agent workflow. An app upgrades by
-bumping one version. Bikestack and homeflow are the first two apps; wowget's admin is the third.
+bumping one version. Two private apps, the first app and the second app, come first; wowget's admin is the
+third.
 
 Each phase has its own plan in [plans/](plans/), with a progress log. This file holds the
 direction across phases.
@@ -113,8 +114,8 @@ once two apps run a copy of it: extracting it first would design its interfaces 
    toolchain, the build step, the shared Vite+ configuration, `worker.yml`, sync for apps in
    subdirectories, and this standard moved into the repository.
 2. **The database contract and the migration standard** (#17): `/sqlite` with both adapters.
-3. **Bikestack moves to Workers first**, since its database code is already batch-based.
-4. **Then homeflow.**
+3. **The first app moves to Workers first**, since its database code is already batch-based.
+4. **Then the second app.**
 5. **wowget adopts the workflow layer and `/auth` for its admin**, an app-kit Worker in `admin/`
    beside its service (#18).
 
