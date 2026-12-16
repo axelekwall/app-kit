@@ -195,8 +195,8 @@ describe("app-kit.json", () => {
     ["null permissions", '{"permissions": null}', '"permissions" must be a JSON object'],
     ["a null allow list", '{"permissions": {"allow": null}}', "list of strings"],
     ["ci without an app", '{"ci": {}}', '"ci".app must name the app'],
-    ["an app name the image cannot take", '{"ci": {"app": "Bike Stack"}}', "lower case"],
-    ["a trailing hyphen in the app name", '{"ci": {"app": "bikestack-"}}', "lower case"],
+    ["an app name the image cannot take", '{"ci": {"app": "My App"}}', "lower case"],
+    ["a trailing hyphen in the app name", '{"ci": {"app": "my-app-"}}', "lower case"],
     ["an image flag that is not a boolean", '{"ci": {"app": "a", "image": "no"}}', "boolean"],
   ])("refuses %s", (_, text, message) => {
     expect(() => parseConfig(text)).toThrow(message)
@@ -219,7 +219,7 @@ describe("ci.yml", () => {
     expect(existsSync(join(app, ".github/workflows/ci.yml"))).toBe(false)
 
     const config = JSON.parse(await read("app-kit.json"))
-    await write("app-kit.json", JSON.stringify({ ...config, ci: { app: "bikestack" } }))
+    await write("app-kit.json", JSON.stringify({ ...config, ci: { app: "my-app" } }))
     expect(await drift(app)).toEqual([{ path: ".github/workflows/ci.yml", reason: "missing" }])
   })
 
@@ -228,7 +228,7 @@ describe("ci.yml", () => {
     const caller = parseYaml(
       ciWorkflow(
         {
-          app: "bikestack",
+          app: "my-app",
           timeZone: "Europe/Stockholm",
           smokeApiPath: "/api/status",
           smokeStopLog: "Stopped; database closed.",
@@ -240,7 +240,7 @@ describe("ci.yml", () => {
     expect(caller.jobs.ci.uses).toBe(`axelekwall/app-kit/.github/workflows/worker.yml@v${version}`)
     expect(caller.jobs.ci.permissions).toEqual({ contents: "read", packages: "write" })
     expect(caller.jobs.ci.with).toEqual({
-      app: "bikestack",
+      app: "my-app",
       "time-zone": "Europe/Stockholm",
       "smoke-api-path": "/api/status",
       "smoke-stop-log": "Stopped; database closed.",
@@ -254,9 +254,9 @@ describe("ci.yml", () => {
   test("grants packages: write even with the image jobs off", () => {
     // GitHub refuses to start a caller that grants less than a called job asks
     // for, even when that job is skipped.
-    const caller = parseYaml(ciWorkflow({ app: "homeflow", image: false }, "0.1.0")) as Caller
+    const caller = parseYaml(ciWorkflow({ app: "other-app", image: false }, "0.1.0")) as Caller
     expect(caller.jobs.ci.permissions).toEqual({ contents: "read", packages: "write" })
-    expect(caller.jobs.ci.with).toEqual({ app: "homeflow", image: false })
+    expect(caller.jobs.ci.with).toEqual({ app: "other-app", image: false })
   })
 })
 

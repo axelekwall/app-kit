@@ -1059,9 +1059,7 @@ rule, asked agents to write the machine they ran on into a plan.
   spelling the names, which a plain list or a regular expression would. A hash of a short word
   only hides it from a reader; anyone who guesses the name can check it. Words joined to the
   name without a separator are not caught.
-- **A known leak not fixed yet is listed by file, with the SHA-256 of each line** that may
-  still hold a name, how many times it occurs, and a reason. Any other line with a name
-  fails, and so does a different number of a listed line, so a new copy is caught and a fixed
-  file must leave the list. Home paths are never excused.
+- **No exceptions.** Test fixtures use synthetic app names, so the guard excuses no file and
+  no line. A fixture that needs an app name makes one up.
 - **Not a pre-commit hook.** The test runs in `verify`, before every commit and in CI, which is
   where the repository's other guards live.
