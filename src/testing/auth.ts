@@ -22,8 +22,8 @@ export interface Send {
 
 /**
  * A request to `path` under the app's public URL, with its `Host` unless
- * `headers` names another, in any case. A form body
- * is sent with the app's own `Origin`, as a same-origin browser would.
+ * `headers` names another, in any case. A form body is sent with the app's
+ * own `Origin`, as a same-origin browser would.
  */
 export function authRequest(publicUrl: URL, path: string, send: Send = {}): Request {
   const headers = new Headers(send.headers)
