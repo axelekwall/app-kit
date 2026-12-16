@@ -100,7 +100,11 @@ export function authRoutes({
     extra: Pick<AccessPageProps, "created" | "problem"> = {},
     status: ContentfulStatusCode = 200,
   ) => {
-    const [keys, sessions] = await Promise.all([store.listKeys(), store.listSessions()])
+    const [keys, sessions, inactive] = await Promise.all([
+      store.listKeys(),
+      store.listSessions(),
+      store.countInactive(),
+    ])
     const currentSessionId = c.get("principal")?.sessionId ?? null
     const page = (
       <AccessPage
@@ -110,6 +114,7 @@ export function authRoutes({
           .map((name) => ({ name, rules: scopes.describe(name) }))}
         keys={keys}
         sessions={sessions}
+        inactive={inactive}
         currentSessionId={currentSessionId}
         {...extra}
       />

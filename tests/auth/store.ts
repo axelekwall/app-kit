@@ -224,7 +224,9 @@ export function storeTests(database: () => Promise<AppDatabase>): void {
       expect(await after.store.listSessions()).toEqual([])
 
       const fresh = await issued(after.store, "read")
+      expect(await after.store.countInactive()).toEqual({ keys: 1, sessions: 2 })
       expect(await after.store.deleteInactive()).toEqual({ keys: 1, sessions: 2 })
+      expect(await after.store.countInactive()).toEqual({ keys: 0, sessions: 0 })
       expect((await after.store.listKeys()).map((row) => row.id)).toEqual([fresh.id])
     })
 
