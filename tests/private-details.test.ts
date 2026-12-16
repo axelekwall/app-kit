@@ -28,29 +28,6 @@ const PRIVATE_NAMES = new Set([
   "ad90a0a7092dfdff9837e55b92972b1dfa4995c49643fc522b548202b86fd9e3",
 ])
 
-/**
- * Known leaks not fixed yet: per file, the SHA-256 of each line (trimmed) that
- * may still hold a private name, with how many times it occurs, and the reason.
- * Any other line with a name fails, and so does a different number of a listed
- * line, so a new copy is caught and a fixed file must leave this list. Home
- * paths are never excused.
- */
-const KNOWN_LEAKS = new Map([
-  [
-    "src/cli/sync.test.ts",
-    {
-      reason: "fixture app names, renamed in their own change",
-      lines: new Map([
-        ["aa3e3e6544bb03a8456f125512d6666da64f0df58d531e00562594d50715d88d", 1],
-        ["f44cb2f92198e52b83aa786fa1d42ced2520aefb33923fcdf018dd3fbbf5c151", 1],
-        ["5ae7fd99ad79b7d28e70c579624af56102b663d06566e0b19664252eedb87e82", 2],
-        ["d7920f9a8cd5c250c1fea502e7d0d802ba303054a2a8a3dd7bb4617bfc096a27", 1],
-        ["09417bde9bd57f22f90ef908d039cf6710dd63a213bd7057ea8c6ee8248c1704", 1],
-      ]),
-    },
-  ],
-])
-
 /** A home folder on Linux or macOS, with a user name after it. */
 const HOME_PATH = /\/(?:home|Users)\/[\w.-]+/
 
@@ -62,17 +39,14 @@ const hasName = (text: string, names: ReadonlySet<string>) =>
 interface Problem {
   line: number
   kind: "name" | "home path"
-  /** SHA-256 of the line, trimmed, to match it against `KNOWN_LEAKS`. */
-  hash: string
 }
 
 /** The lines of one file's text that hold a private name or a home path. */
 function privateDetailsIn(text: string, names: ReadonlySet<string>): Problem[] {
   const problems: Problem[] = []
   text.split("\n").forEach((line, index) => {
-    const hash = sha256(line.trim())
-    if (hasName(line, names)) problems.push({ line: index + 1, kind: "name", hash })
-    if (HOME_PATH.test(line)) problems.push({ line: index + 1, kind: "home path", hash })
+    if (hasName(line, names)) problems.push({ line: index + 1, kind: "name" })
+    if (HOME_PATH.test(line)) problems.push({ line: index + 1, kind: "home path" })
   })
   return problems
 }
@@ -151,32 +125,13 @@ describe("the tracked files", () => {
       const file = join(ROOT, path)
       if (statSync(file, { throwIfNoEntry: false })?.isFile())
         texts.push(readFileSync(file, "utf8"))
-      const known = KNOWN_LEAKS.get(path)
       for (const text of texts) {
         if (text.includes("\0")) continue
-        const problems = privateDetailsIn(text, PRIVATE_NAMES)
-        for (const { line, kind, hash } of problems) {
-          if (kind === "name" && known?.lines.has(hash)) continue
+        for (const { line, kind } of privateDetailsIn(text, PRIVATE_NAMES)) {
           found.add(`${path}, line ${line}: a ${kind === "name" ? "private name" : kind}`)
-        }
-        if (known) {
-          const seen = new Map<string, number>()
-          for (const { kind, hash } of problems) {
-            if (kind === "name") seen.set(hash, (seen.get(hash) ?? 0) + 1)
-          }
-          for (const [hash, count] of known.lines) {
-            const now = seen.get(hash) ?? 0
-            if (now !== count) {
-              found.add(`${path}: a known leak occurs ${now} times, ${count} in KNOWN_LEAKS`)
-            }
-          }
         }
       }
     }
     expect([...found]).toEqual([])
-  })
-
-  test("list known leaks only in files that are still tracked", () => {
-    for (const path of KNOWN_LEAKS.keys()) expect([...staged.keys()]).toContain(path)
   })
 })
