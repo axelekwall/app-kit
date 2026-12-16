@@ -28,11 +28,12 @@ const PRIVATE_NAMES = new Set([
 ])
 
 /**
- * Tracked files left out of the scan, each with its reason. Keep this empty
- * where possible: an entry is a known leak, not an allowed one.
+ * Known leaks not fixed yet: the number of lines in a file that may still hold
+ * a private name, with the reason. Any other count fails, so a new mention is
+ * caught and a fixed file must leave this list. Home paths are never excused.
  */
-const NOT_YET_CLEAN = new Map([
-  ["src/cli/sync.test.ts", "its fixtures still use an app's name; renamed in their own change"],
+const KNOWN_LEAKS = new Map([
+  ["src/cli/sync.test.ts", { lines: 6, reason: "fixture app names, renamed in their own change" }],
 ])
 
 /** A home folder on Linux or macOS, with a user name after it. */
@@ -87,20 +88,24 @@ describe("the tracked files", () => {
   test("hold no private repository's name and no home path", () => {
     const found: string[] = []
     for (const path of tracked) {
-      if (NOT_YET_CLEAN.has(path)) continue
       const text = readFileSync(join(ROOT, path), "utf8")
       if (text.includes("\0")) continue
-      for (const problem of privateDetailsIn(text, PRIVATE_NAMES)) found.push(`${path}, ${problem}`)
+      let problems = privateDetailsIn(text, PRIVATE_NAMES)
+      const known = KNOWN_LEAKS.get(path)
+      if (known) {
+        const names = problems.filter((problem) => problem.endsWith("name"))
+        if (names.length === known.lines) {
+          problems = problems.filter((problem) => !problem.endsWith("name"))
+        } else {
+          found.push(`${path}, ${names.length} lines with a name, ${known.lines} in KNOWN_LEAKS`)
+        }
+      }
+      for (const problem of problems) found.push(`${path}, ${problem}`)
     }
     expect(found).toEqual([])
   })
 
-  test("leave out only files that still need it", () => {
-    for (const path of NOT_YET_CLEAN.keys()) {
-      expect(tracked).toContain(path)
-      expect(privateDetailsIn(readFileSync(join(ROOT, path), "utf8"), PRIVATE_NAMES)).not.toEqual(
-        [],
-      )
-    }
+  test("list only known leaks in files that are still tracked", () => {
+    for (const path of KNOWN_LEAKS.keys()) expect(tracked).toContain(path)
   })
 })
