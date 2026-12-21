@@ -125,10 +125,23 @@ other projects):
    `"variables"` passes values the app's `cloudflare.config.ts` reads, such as
    `{ "DATABASE_ID": "${{ vars.DATABASE_ID }}" }`. Remove or rename the app's previous CI
    workflow before syncing: sync refuses to overwrite a workflow it did not write at its own
-   path, and one at another path would run beside it. A branch protection rule that requires an old check name needs the owner to change
-   it, and a path-filtered workflow cannot be a required check.
+   path, and one at another path would run beside it. Run `vp run kit:sync` after every change to
+   `ci`: the values are written into the workflow, so `"deploy": true` deploys nothing until then.
+   A branch protection rule that requires an old check name needs the owner to change it, and a
+   path-filtered workflow cannot be a required check.
 5. `fmt` and `lint` from `@axelekwall/app-kit/vite-plus` in `vite.config.ts`, and `"extends":
-   "@axelekwall/app-kit/tsconfig.json"` in `tsconfig.json`, keeping only what the app adds.
+   "@axelekwall/app-kit/tsconfig.json"` in `tsconfig.json`, keeping only what the app adds. The
+   base asks for code changes in most apps:
+   - `exactOptionalPropertyTypes`: an optional property no longer takes `undefined`. Leave the
+     property out, or add `| undefined` to its type.
+   - `erasableSyntaxOnly`: no parameter properties, enums or namespaces with code. Declare the
+     field and assign it in the constructor.
+   - `verbatimModuleSyntax`: `import type` for what is only a type.
+   - The base's `lib` has the DOM, for an SPA. A Worker's `tsconfig.json` sets its own, such as
+     `"lib": ["ES2024"]`, with `@cloudflare/workers-types` in `types`.
+   - Node runs TypeScript files as they are, so a file it runs directly imports with the
+     extension, `"./store.ts"`, and JSON with `with { type: "json" }`. The base allows both and
+     does not check for them.
 6. The repository secret `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` when the token reaches
    more than one account, and the variables `ci.variables` names. The owner sets them.
 7. With a `github-actions` entry in `.github/dependabot.yml`, ignore `axelekwall/app-kit*`

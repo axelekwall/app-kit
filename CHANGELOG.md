@@ -60,6 +60,10 @@ besides bumping the version and running the install and `kit:sync`.
 - **A `locked` refusal** (#47, D39) from `openDatabase` when another connection keeps the file
   from being read or switched to the journal mode, with the next step in `describeRefusal`.
 - **A batch that only reads no longer takes the write lock** on Node (#47, D39).
+- **What the first apps had to find by hand** (#49): the app standard has a squash recipe, from
+  Drizzle Kit 0.x's flat files to the baseline, and what to know about workerd in tests, secrets
+  in tests, Drizzle Kit in nested worktrees and Static Assets' headers. The README lists what the
+  `tsconfig` base asks of an app's code.
 
 ### Upgrade
 
@@ -71,6 +75,13 @@ besides bumping the version and running the install and `kit:sync`.
   `APP_KIT_MIGRATIONS_SQUASH=1 vp run verify`; the pull request still needs its label. On a
   branch stacked above a squash, name the branch below instead:
   `APP_KIT_MIGRATIONS_BASE=<branch> vp run verify`.
+- **An app still moving onto the `tsconfig` base**, which 0.2.0 introduced without saying so,
+  changes code for `exactOptionalPropertyTypes`, `erasableSyntaxOnly` (no parameter properties)
+  and `verbatimModuleSyntax`, sets its own `lib` in a Worker, since the base's has the DOM, and
+  uses `.ts` extensions and `with { type: "json" }` in files Node runs directly. The README's
+  "Adopting the kit" says how.
+- **After changing `ci` in `app-kit.json`**, `"deploy": true` included, run `vp run kit:sync`:
+  the workflow holds the values, and nothing deploys until it is rewritten.
 - **`check-migrations` prints a warning for each primary key that can hold NULL.** Nothing has
   to change. To clear one, write `NOT NULL` on the key in a migration that is not applied yet,
   or in the table's next rebuild; never edit an applied migration.

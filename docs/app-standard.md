@@ -103,6 +103,30 @@ Until it lands, these points from it are settled:
   plus whatever the host snapshots.
 - **The same behavioural tests run against both adapters**, D1's in workerd.
 
+### Squashing into a baseline
+
+From a history of Drizzle Kit 0.x's flat files, or any older one, to one baseline in Kit 1.0's
+layout, in one pull request:
+
+1. Release the last version on the old migrations, and run it against every database. A file is
+   adopted only when it holds the baseline's schema, so one that missed a migration is refused.
+2. Move `drizzle-orm` and `drizzle-kit` to 1.0. In `drizzle.config.ts`, point `schema` at one
+   index file that exports every table (`"./src/db/index.ts"`). A glob over a folder with an
+   `index.ts` reads each table twice, and Kit 1.0.0-rc.6 stops with "table name is a duplicate".
+3. Delete everything in the migrations folder: the `*.sql` files and `meta/`.
+4. Run `drizzle-kit generate --name baseline`, which writes
+   `migrations/<timestamp>_baseline/migration.sql` and its `snapshot.json`.
+5. Read the SQL and add what the Drizzle schema does not hold: triggers, virtual tables, and rows
+   the old migrations inserted. Write `NOT NULL` on text primary keys, which Kit leaves off;
+   adopting a file whose old keys lack it succeeds, with a warning.
+6. Run `APP_KIT_MIGRATIONS_SQUASH=1 vp run verify`. Put the label `squash-migrations` on the pull
+   request before the push that CI should pass: adding the label starts no run.
+7. Standalone: `openDatabase` adopts each existing file at its next start, after a copy. D1: create
+   the database, deploy, which applies the baseline, and move the rows with
+   `app-kit d1-data push`, which checks every table's count. It refuses a D1 database that has
+   rows, so delete those the baseline inserted first, and a file with `INSERT` triggers: drop them
+   in a migration before the move and create them again after it.
+
 ## Auth
 
 The model is one owner with many credentials. There is no user management, only keys that can
@@ -257,7 +281,9 @@ The shape is server-rendered auth pages plus a React SPA per app.
   the bundle bypasses the Host check and auth. Either the app shell is public (it holds no data;
   every app must then be checked for data built into its bundle), or `run_worker_first` sends
   every asset request through the Worker, at one invocation per file. The lean is a public shell,
-  after that check.
+  after that check. With `run_worker_first`, middleware that adds headers copies the response
+  first, `new Response(response.body, response)`: the headers of one from the assets binding
+  cannot be changed. `frameAncestorsNone` does this itself.
 
 ## Project layout
 
@@ -301,6 +327,30 @@ repository root (D16).
 - **No secrets to get started:** `vp run dev` runs with `AUTH=none`.
 - **Test data:** tests never open a database at a default path. They use typed factories and
   temporary databases, D1's from the Vitest integration.
+- **A Worker's entry module exports only its handler, functions and classes** (Durable Objects,
+  Workflows). workerd reads every named export as an entry point and does not start when one is
+  a string, a number, `null` or `undefined`. Keep constants in another module. A test that
+  imports the handler and calls it passes all the same, so start the app once
+  (`vp run dev`) after adding an export to the entry.
+- **A request built in a test has no `Host` header:** `new Request(url)` does not set one in
+  workerd, and the Host check answers 403. Set `host` in its headers, or build it with
+  `authRequest` from `@axelekwall/app-kit/testing`.
+- **Test values for secrets:** `@cloudflare/vitest-plugin` warns "Missing required secrets" on
+  every run for a secret the Worker declares and the test environment lacks. It looks in
+  `.dev.vars`, `.env` and the process's environment; a string under `miniflare.bindings` does not
+  stop the warning. Set a test value in `vite.config.ts`, for tests only, so that it needs no
+  file and never reaches the dev server:
+
+  ```ts
+  export default defineConfig(({ mode }) => {
+    if (mode === "test") process.env.MASTER_KEY = "a-test-key-of-at-least-32-characters"
+    …
+  })
+  ```
+- **Drizzle Kit in a worktree inside the repository** fails with "File
+  '@axelekwall/app-kit/tsconfig.json' not found" while the outer checkout has no installed
+  dependencies: Kit also reads the outer checkout's `tsconfig.json`, whose `extends` resolves
+  there. Run `vp run setup` in the outer checkout, or put the worktree beside it.
 
 ## Build and CI
 
