@@ -30,7 +30,9 @@ const OVER = {
 }
 
 test.each(Object.entries(OVER))("a temporary database refuses too large a %s", async (_, over) => {
-  const database = temporaryDatabase([NOTE])
+  // As a helper passes on an option its caller left out.
+  const options = { limits: undefined } as unknown as Record<string, never>
+  const database = temporaryDatabase([NOTE], options)
   try {
     for (const db of [database.db, database.connect()]) {
       await expect(async () => db.all(over)).rejects.toThrow()

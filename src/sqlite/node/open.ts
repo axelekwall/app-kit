@@ -94,7 +94,9 @@ export interface OpenOptions<R extends AnyRelations = EmptyRelations> {
   /**
    * How much of a commit is on disk when it returns. By default `normal` with
    * WAL and `full` with `delete`. A power loss can undo the last commits under
-   * `normal`; the file stays intact.
+   * `normal`, and the very last one under `full` with `delete`, when the
+   * removal of the journal had not reached the disk; `extra` waits for that
+   * too. The file stays intact in WAL, and with `full` or `extra`.
    */
   readonly synchronous?: "normal" | "full" | "extra"
   /**
@@ -446,27 +448,35 @@ function copyBeside(
     (copy) => copyName(basename(copy), `${stem}.before-`, extension)?.folder === folder,
   )
   // Clamped, so an injected clock below zero still names a copy the match recognises.
-  const stamp = String(Math.max(0, Math.trunc(now()))).padStart(STAMP_DIGITS, "0")
-  const target = join(dirname(path), `${stem}.before-${folder}-${stamp}${extension}`)
+  const stamp = Math.max(0, Math.trunc(now()))
+  const named = (at: number) =>
+    join(
+      dirname(path),
+      `${stem}.before-${folder}-${String(at).padStart(STAMP_DIGITS, "0")}${extension}`,
+    )
   // Written under a name of its own and linked into place once complete: a failed
   // VACUUM INTO can leave a partial file behind, which must not pass for the copy.
-  const partial = `${target}.partial-${process.pid}-${randomUUID()}.tmp`
+  const partial = `${named(stamp)}.partial-${process.pid}-${randomUUID()}.tmp`
   const file = openForReading(path)
   try {
     file.prepare("VACUUM INTO ?").run(partial)
     // An earlier open failed or was refused before it migrated, and nothing was written since.
     if (earlier !== undefined && sameBytes(earlier, partial)) return earlier
-    try {
-      linkSync(partial, target)
-    } catch (problem) {
-      // Another process opening at the same moment linked its complete copy first.
-      if ((problem as NodeJS.ErrnoException).code !== "EEXIST") throw problem
+    for (let at = stamp; ; at++) {
+      const target = named(at)
+      try {
+        linkSync(partial, target)
+        return target
+      } catch (problem) {
+        if ((problem as NodeJS.ErrnoException).code !== "EEXIST") throw problem
+        // Another open at the same moment linked its complete copy first.
+        if (sameBytes(target, partial)) return target
+      }
     }
   } finally {
     file.close()
     rmSync(partial, { force: true })
   }
-  return target
 }
 
 /** Whether two files hold the same bytes: `VACUUM INTO` writes the same ones for the same content. */

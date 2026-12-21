@@ -36,8 +36,8 @@ export function temporaryDatabase<R extends AnyRelations = EmptyRelations>(
     const opened = openDatabase<R>(path, {
       create: true,
       migrations,
-      limits: D1_LIMITS,
       ...config,
+      limits: config.limits ?? D1_LIMITS,
     })
     if (!opened.ok) throw new Error(describeRefusal(opened.refusal))
     handles.push(opened.value.db)

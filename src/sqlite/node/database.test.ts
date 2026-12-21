@@ -187,11 +187,21 @@ describe("nodeDatabase", () => {
       ])
       expect(rows).toEqual([{ revision: 1 }])
       expect(viaCte).toEqual([{ id: "a" }])
+      const long = "x".repeat(300)
+      for (const read of [
+        "WITH replace AS (SELECT 1 AS n) SELECT n FROM replace",
+        "WITH RECURSIVE a (n) AS NOT MATERIALIZED (SELECT 1), b AS (SELECT n FROM a) SELECT n FROM b",
+        `WITH ${long}delete AS (SELECT 1 AS n) SELECT n FROM ${long}delete`,
+      ]) {
+        const [cte] = await db.batch([db.all(sql.raw(read))])
+        expect(cte).toEqual([{ n: 1 }])
+      }
 
       const reads = db.select({ id: lists.id }).from(lists)
       for (const other of [
         db.update(lists).set({ revision: 3 }),
         db.with(named).delete(lists).where(eq(lists.id, "select")),
+        db.all(sql.raw(`WITH ${"x".repeat(252)}select AS (SELECT 1) DELETE FROM lists`)),
         // Not classified, so it counts as a write.
         db.all(sql`/* a comment */ SELECT 1`),
         db.all(sql`PRAGMA user_version`),

@@ -76,8 +76,9 @@ besides bumping the version and running the install and `kit:sync`.
   less in one value. A test that means to exceed D1's limits, or an app that never runs on D1,
   passes `limits: {}`. A `describeDatabaseContract` run on `temporaryDatabase` sets
   `limitsBoundParameters: true`.
-- **An app with `journalMode: "delete"`** now syncs every commit to disk, so a power loss does
-  not undo the last one, and writes are slower. `synchronous: "normal"` keeps the old behaviour.
+- **An app with `journalMode: "delete"`** now syncs every commit to disk, and writes are slower.
+  A power loss can still undo a commit made just before it, when the journal's removal had not
+  reached the disk: `synchronous: "extra"` waits for that too. `"normal"` keeps the old behaviour.
 - **An app that switches on `refusal.kind`** adds `locked`. It replaces an error thrown when the
   journal mode could not be switched or the file was locked while it was opened, and an
   `unreadable` refusal for a file that was only locked.

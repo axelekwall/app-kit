@@ -391,7 +391,13 @@ describe("a file another connection has open", () => {
     run("INSERT INTO note VALUES ('n1', 'before')")
     const other = new DatabaseSync(path)
     other.prepare("SELECT * FROM note").all()
-    const options = { create: true, migrations: [NOTE, NOTE_INDEX], journalMode: "delete" } as const
+    // A clock that stands still, so the second copy cannot take the first one's name.
+    const options = {
+      create: true,
+      migrations: [NOTE, NOTE_INDEX],
+      journalMode: "delete",
+      now: () => 1_700_000_000_000,
+    } as const
     const refused = openDatabase(path, options)
     expect(refused.ok ? null : refused.refusal.kind).toBe("locked")
     expect(preMigrationCopies(path)).toHaveLength(1)
