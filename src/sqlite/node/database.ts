@@ -1,4 +1,4 @@
-import type { DatabaseSync, SQLInputValue } from "node:sqlite"
+import type { DatabaseLimits, DatabaseSync, SQLInputValue } from "node:sqlite"
 
 import type { Logger } from "drizzle-orm"
 import { nodeSQLiteCodecs } from "drizzle-orm/node-sqlite/codecs"
@@ -6,6 +6,7 @@ import type { AnyRelations, EmptyRelations } from "drizzle-orm/relations"
 import { drizzle, type SqliteProxyBatchItem } from "drizzle-orm/sqlite-proxy"
 
 import type { AppDatabase } from "../database.ts"
+import { tokenize, withoutCte } from "../sql.ts"
 
 /** What `run()` returns on Node. `changedRows` reads `changes`. */
 export interface NodeRunResult {
@@ -25,13 +26,19 @@ type Query =
 /**
  * The contract over an open `node:sqlite` file: Drizzle's proxy driver with the
  * node-sqlite codecs and integers read as bigints, so values decode as they do
- * on D1, and each batch in BEGIN IMMEDIATE … COMMIT. Drizzle's own node-sqlite
- * driver runs synchronously and has no batch, so it cannot carry the contract.
+ * on D1, and each batch in one transaction: BEGIN IMMEDIATE, or BEGIN DEFERRED
+ * when every statement only reads, so a read does not wait for a writer.
+ * Drizzle's own node-sqlite driver runs synchronously and has no batch, so it
+ * cannot carry the contract.
+ *
+ * `limits` are set on `file`: `D1_LIMITS` makes it refuse what D1 would refuse
+ * for its size. Without them the connection keeps the limits it has.
  */
 export function nodeDatabase<R extends AnyRelations = EmptyRelations>(
   file: DatabaseSync,
-  config: { relations?: R; logger?: Logger } = {},
+  config: { relations?: R; logger?: Logger; limits?: Partial<DatabaseLimits> } = {},
 ): NodeDatabase<R> {
+  Object.assign(file.limits, config.limits)
   const execute = (query: Query): unknown => {
     const statement = file.prepare(query.sql)
     statement.setReadBigInts(true)
@@ -60,7 +67,7 @@ export function nodeDatabase<R extends AnyRelations = EmptyRelations>(
       run: async (sql, params) => execute({ sql, params, method: "run" }) as NodeRunResult,
       // Synchronous inside, so nothing else on this connection runs between BEGIN and COMMIT.
       batch: async (queries) => {
-        file.exec("BEGIN IMMEDIATE")
+        file.exec(queries.every(({ sql }) => onlyReads(sql)) ? "BEGIN DEFERRED" : "BEGIN IMMEDIATE")
         try {
           const results = queries.map(execute)
           file.exec("COMMIT")
@@ -78,6 +85,17 @@ export function nodeDatabase<R extends AnyRelations = EmptyRelations>(
     },
   )
   return Object.assign(db, { close: () => file.close() })
+}
+
+/**
+ * Whether a statement is a SELECT, with or without a WITH clause. Anything
+ * else, a PRAGMA or a statement that starts with a comment included, counts as
+ * a write, which costs the batch the write lock and nothing more.
+ */
+function onlyReads(sql: string): boolean {
+  if (/^\s*SELECT\b/i.test(sql)) return true
+  if (!/^\s*WITH\b/i.test(sql)) return false
+  return withoutCte(tokenize(sql))[0]?.text.toUpperCase() === "SELECT"
 }
 
 /**

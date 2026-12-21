@@ -87,6 +87,37 @@ describe("a fresh file", () => {
     db.close()
   })
 
+  test("syncs every commit in rollback-journal mode, and as asked in either", async () => {
+    const synchronous = async (options: Partial<OpenOptions>) => {
+      const opened = openDatabase(path, { create: true, migrations: [], ...options })
+      if (!opened.ok) throw new Error(describeRefusal(opened.refusal))
+      const row = await opened.value.db.get<{ synchronous: number }>(sql`PRAGMA synchronous`)
+      opened.value.db.close()
+      return row?.synchronous
+    }
+    expect(await synchronous({ journalMode: "delete" })).toBe(2)
+    expect(await synchronous({ journalMode: "delete", synchronous: "normal" })).toBe(1)
+    expect(await synchronous({ synchronous: "full" })).toBe(2)
+    expect(await synchronous({ synchronous: "extra" })).toBe(3)
+  })
+
+  test("sets the limits on the connection, after the migrations", async () => {
+    const wide: Migration = {
+      name: "20260101000009_wide/migration.sql",
+      sql: `CREATE TABLE wide (body text); INSERT INTO wide VALUES ('${"x".repeat(200)}');`,
+    }
+    const opened = openDatabase(path, {
+      create: true,
+      migrations: [wide],
+      limits: { sqlLength: 100 },
+    })
+    if (!opened.ok) throw new Error("refused")
+    const { db } = opened.value
+    expect(await db.all(sql`SELECT 1 AS one`)).toEqual([{ one: 1 }])
+    await expect(async () => db.all(sql.raw(`SELECT '${"x".repeat(100)}'`))).rejects.toThrow()
+    db.close()
+  })
+
   test("takes the rollback journal when asked", () => {
     openAndClose([NOTE], { journalMode: "delete" })
     expect(query("PRAGMA journal_mode")).toEqual([{ journal_mode: "delete" }])
@@ -265,6 +296,73 @@ describe("refusals leave the file unchanged", () => {
       reason: "no-baseline",
     })
     expect(bytes().equals(before)).toBe(true)
+  })
+})
+
+describe("a file that goes away while it is being opened", () => {
+  const remove = () => {
+    for (const suffix of ["", "-wal", "-shm"]) rmSync(`${path}${suffix}`, { force: true })
+  }
+
+  test.each([true, false])("before the inspection, is not created again (create: %s)", (create) => {
+    openAndClose([NOTE])
+    const opened = openDatabase(path, { create, migrations: [NOTE], beforeInspecting: remove })
+    expect(opened.ok ? null : opened.refusal).toEqual({ kind: "absent", path })
+    expect(existsSync(path)).toBe(false)
+  })
+
+  test("after the inspection, is not created by a caller that only reads", () => {
+    openAndClose([NOTE])
+    const opened = openDatabase(path, {
+      create: false,
+      migrations: [NOTE],
+      beforeMigrating: remove,
+    })
+    expect(opened.ok ? null : opened.refusal).toEqual({ kind: "absent", path })
+    expect(existsSync(path)).toBe(false)
+  })
+
+  test("a path with characters a URI reserves still opens the file it names", () => {
+    path = join(directory, "a b?mode=ro#100%.sqlite")
+    openAndClose([NOTE])
+    const opened = openDatabase(path, { create: false, migrations: [NOTE, NOTE_INDEX] })
+    if (!opened.ok) throw new Error(describeRefusal(opened.refusal))
+    expect(opened.value.applied).toEqual([NOTE_INDEX.name])
+    opened.value.db.close()
+    expect(readdirSync(directory)).toEqual(["a b?mode=ro#100%.sqlite"])
+  })
+})
+
+describe("a file another connection has open", () => {
+  test("is refused as locked when the journal mode cannot be switched", () => {
+    openAndClose([NOTE])
+    const other = new DatabaseSync(path)
+    other.prepare("SELECT * FROM note").all()
+    const opened = openDatabase(path, {
+      create: true,
+      migrations: [NOTE, NOTE_INDEX],
+      journalMode: "delete",
+    })
+    expect(opened.ok ? null : opened.refusal).toMatchObject({ kind: "locked", path })
+    if (!opened.ok) {
+      expect(describeRefusal(opened.refusal)).toMatch(
+        /could not be switched to delete mode.*No migration was applied\. Close whatever else has the file open/,
+      )
+    }
+    other.close()
+    expect(query("SELECT name FROM d1_migrations").map((row) => row.name)).toEqual([NOTE.name])
+    expect(openAndClose([NOTE, NOTE_INDEX], { journalMode: "delete" }).applied).toEqual([
+      NOTE_INDEX.name,
+    ])
+  })
+
+  test("is refused as locked, not unreadable, when it cannot be read", { timeout: 30_000 }, () => {
+    openAndClose([NOTE], { journalMode: "delete" })
+    const other = new DatabaseSync(path)
+    other.exec("BEGIN EXCLUSIVE")
+    const opened = openDatabase(path, { create: false, migrations: [NOTE] })
+    other.close()
+    expect(opened.ok ? null : opened.refusal.kind).toBe("locked")
   })
 })
 

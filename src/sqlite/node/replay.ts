@@ -2,7 +2,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 
 import { compareMigrationNames } from "../migrations.ts"
 import { splitStatements, type MigrationProblem, type Statement } from "../rules.ts"
-import { identifierName, tokenize, type Token } from "../sql.ts"
+import { identifierName, tokenize, withoutCte, type Token } from "../sql.ts"
 import { foreignKeyViolations, type Migration } from "./migrations.ts"
 import { nullableKeyColumns, splitTopLevel } from "./schema.ts"
 
@@ -259,24 +259,6 @@ function renamesIn(statements: readonly Statement[], tables: readonly string[]) 
     }
   }
   return (table: string): string => current.get(table.toLowerCase()) ?? table.toLowerCase()
-}
-
-/** A statement's tokens after a leading `WITH … AS (…)` clause, from the statement it prefixes. */
-function withoutCte(tokens: readonly Token[]): readonly Token[] {
-  if (tokens[0]?.text.toUpperCase() !== "WITH") return tokens
-  let depth = 0
-  for (const [index, token] of tokens.entries()) {
-    if (token.text === "(") depth++
-    else if (token.text === ")") depth--
-    else if (
-      depth === 0 &&
-      token.kind === "word" &&
-      /^(DELETE|UPDATE|INSERT|REPLACE|SELECT)$/i.test(token.text)
-    ) {
-      return tokens.slice(index)
-    }
-  }
-  return tokens
 }
 
 /**

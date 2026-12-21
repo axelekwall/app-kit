@@ -14,8 +14,11 @@
  * 3. A file built by the migrations before a squash is adopted
  *    (`adoptBaseline`).
  * 4. The pending migrations are applied with foreign keys on, as on D1.
- * 5. The pragmas are set: the journal mode, a busy timeout,
- *    `synchronous = NORMAL`, foreign keys on.
+ * 5. The pragmas are set: the journal mode, a busy timeout, `synchronous`,
+ *    foreign keys on.
+ * 6. A file that goes away while it is being opened is not created again in
+ *    its place, unless the caller creates files and it went after the
+ *    inspection.
  *
  * The inspection in step 1 runs on a read-only connection that is closed
  * before anything opens the file for writing, which is what makes "nothing
@@ -30,7 +33,8 @@
 import { randomUUID } from "node:crypto"
 import { existsSync, linkSync, mkdirSync, readdirSync, rmSync } from "node:fs"
 import { basename, dirname, extname, join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
+import { DatabaseSync, type DatabaseLimits } from "node:sqlite"
+import { pathToFileURL } from "node:url"
 
 import type { Logger } from "drizzle-orm"
 import type { AnyRelations, EmptyRelations } from "drizzle-orm/relations"
@@ -63,6 +67,8 @@ export type DatabaseRefusal =
       readonly reason: "different" | "no-baseline"
       readonly detail: string
     }
+  /** Another connection has the file, so it could not be read, locked or switched to the journal mode. */
+  | { readonly kind: "locked"; readonly path: string; readonly detail: string }
 
 export interface OpenOptions<R extends AnyRelations = EmptyRelations> {
   /** Create the file when absent. A command that only reads says no. */
@@ -75,6 +81,17 @@ export interface OpenOptions<R extends AnyRelations = EmptyRelations> {
   /** WAL by default; `delete` for SQLite's rollback journal. */
   readonly journalMode?: "wal" | "delete"
   /**
+   * How much of a commit is on disk when it returns. By default `normal` with
+   * WAL and `full` with `delete`. A power loss can undo the last commits under
+   * `normal`; the file stays intact.
+   */
+  readonly synchronous?: "normal" | "full" | "extra"
+  /**
+   * SQLite limits for the returned connection, such as `D1_LIMITS`. Set after
+   * the migrations, which are not held to them.
+   */
+  readonly limits?: Partial<DatabaseLimits>
+  /**
    * How many pre-migration copies to keep; older ones are deleted. Only names
    * this function writes count: `<stem>.before-<migration folder>-<13-digit ms><ext>`,
    * for a folder in `migrations`.
@@ -82,6 +99,8 @@ export interface OpenOptions<R extends AnyRelations = EmptyRelations> {
   readonly copiesKept?: number
   /** Milliseconds since the epoch, for naming the pre-migration copy. */
   readonly now?: () => number
+  /** Runs between finding the file and inspecting it. Tests use it to take the file away. */
+  readonly beforeInspecting?: () => void
   /** Runs between the inspection and the migration. Tests use it to stage a concurrent open. */
   readonly beforeMigrating?: () => void
   readonly relations?: R
@@ -119,16 +138,35 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
 
   let backup: string | null = null
   if (existed) {
+    options.beforeInspecting?.()
     const inspected = inspect(path, known)
     if (!inspected.ok) return inspected
     if (inspected.changes !== null && inspected.holdsData) {
-      backup = copyBeside(path, inspected.changes, known, options.now ?? Date.now)
+      try {
+        backup = copyBeside(path, inspected.changes, known, options.now ?? Date.now)
+      } catch (problem) {
+        const refusal = absentOrLocked(path, problem)
+        if (refusal !== null) return { ok: false, refusal }
+        throw problem
+      }
     }
   }
 
   options.beforeMigrating?.()
-  mkdirSync(dirname(path), { recursive: true })
-  const file = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS })
+  let file: DatabaseSync
+  if (options.create) {
+    mkdirSync(dirname(path), { recursive: true })
+    file = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS })
+  } else {
+    try {
+      file = openExisting(path)
+    } catch (problem) {
+      const refusal = absentOrLocked(path, problem)
+      if (refusal !== null) return { ok: false, refusal }
+      throw problem
+    }
+  }
+  let migrating = false
   try {
     // Refusals first, so one found here leaves the file as the inspection saw it.
     underLock(file, () => {
@@ -152,12 +190,8 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
     }
     file.exec("PRAGMA legacy_alter_table = OFF")
     const wanted = options.journalMode ?? "wal"
-    const mode = file.prepare(`PRAGMA journal_mode = ${wanted.toUpperCase()}`).get()
-    if (mode?.journal_mode !== wanted) {
-      throw new Error(
-        `Could not switch ${path} to ${wanted}; it is in ${String(mode?.journal_mode)} mode.`,
-      )
-    }
+    switchJournal(file, path, wanted)
+    migrating = true
     const applied = applyPending(file, known, () => {
       const refusal = newerSchema(path, appliedNames(file), known)
       if (refusal !== null) throw new RefusedWhileMigrating(refusal)
@@ -167,11 +201,13 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
       pruneCopies(path, known, options.copiesKept ?? PRE_MIGRATION_COPIES_KEPT)
       if (!existsSync(backup)) backup = null
     }
-    file.exec("PRAGMA synchronous = NORMAL")
+    const synchronous = options.synchronous ?? (wanted === "wal" ? "normal" : "full")
+    file.exec(`PRAGMA synchronous = ${synchronous.toUpperCase()}`)
     file.exec("PRAGMA foreign_keys = ON")
     const config = {
       ...(options.relations ? { relations: options.relations } : {}),
       ...(options.logger ? { logger: options.logger } : {}),
+      ...(options.limits ? { limits: options.limits } : {}),
     }
     return {
       ok: true,
@@ -180,8 +216,58 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
   } catch (problem) {
     file.close()
     if (problem instanceof RefusedWhileMigrating) return { ok: false, refusal: problem.refusal }
+    // Once migrating, some migrations may be in, which a refusal would not say.
+    const refusal = migrating ? null : absentOrLocked(path, problem)
+    if (refusal !== null) return { ok: false, refusal }
     throw problem
   }
+}
+
+/**
+ * Sets the journal mode. Leaving WAL, or entering it, needs the file to
+ * itself: SQLite answers with an error, or by staying in WAL.
+ */
+function switchJournal(file: DatabaseSync, path: string, wanted: "wal" | "delete"): void {
+  let mode: unknown
+  try {
+    mode = file.prepare(`PRAGMA journal_mode = ${wanted.toUpperCase()}`).get()?.journal_mode
+  } catch (problem) {
+    if (!isBusy(problem)) throw problem
+    throw new RefusedWhileMigrating(locked(path, `it could not be switched to ${wanted} mode`))
+  }
+  if (mode === wanted) return
+  if (mode === "wal") {
+    throw new RefusedWhileMigrating(
+      locked(path, `it could not be switched to ${wanted} mode and is still in wal mode`),
+    )
+  }
+  // Not a lock: a file system without shared memory cannot do WAL, for one.
+  throw new Error(`Could not switch ${path} to ${wanted}; it is in ${String(mode)} mode.`)
+}
+
+function locked(path: string, detail: string): DatabaseRefusal {
+  return { kind: "locked", path, detail }
+}
+
+/** SQLite's primary result code of an error, without the extended part. */
+function resultCode(problem: unknown): number | null {
+  const errcode = (problem as { errcode?: unknown } | null)?.errcode
+  return typeof errcode === "number" ? errcode & 0xff : null
+}
+
+/** SQLITE_BUSY: another connection holds a lock. */
+function isBusy(problem: unknown): boolean {
+  return resultCode(problem) === 5
+}
+
+const SQLITE_CANTOPEN = 14
+
+/** The refusal for a file that went away or is locked, or null for any other problem. */
+function absentOrLocked(path: string, problem: unknown): DatabaseRefusal | null {
+  if (isBusy(problem)) return locked(path, messageOf(problem))
+  return resultCode(problem) === SQLITE_CANTOPEN && !existsSync(path)
+    ? { kind: "absent", path }
+    : null
 }
 
 function notAdoptable(path: string, difference: string | null): DatabaseRefusal {
@@ -230,7 +316,7 @@ function inspect(path: string, known: readonly Migration[]): Inspection {
   try {
     file = openForReading(path)
   } catch (problem) {
-    return { ok: false, refusal: { kind: "unreadable", path, detail: messageOf(problem) } }
+    return { ok: false, refusal: absentOrLocked(path, problem) ?? unreadable(path, problem) }
   }
   try {
     let changes: string | null
@@ -250,10 +336,21 @@ function inspect(path: string, known: readonly Migration[]): Inspection {
   } catch (problem) {
     // The build's own baseline failing is the build's problem, not the file's.
     if (problem instanceof BaselineError) throw problem
-    return { ok: false, refusal: { kind: "unreadable", path, detail: messageOf(problem) } }
+    return { ok: false, refusal: absentOrLocked(path, problem) ?? unreadable(path, problem) }
   } finally {
     file.close()
   }
+}
+
+function unreadable(path: string, problem: unknown): DatabaseRefusal {
+  return { kind: "unreadable", path, detail: messageOf(problem) }
+}
+
+/** A read-write connection to a file that is there: `mode=rw` never creates one. */
+function openExisting(path: string): DatabaseSync {
+  const url = pathToFileURL(path)
+  url.searchParams.set("mode", "rw")
+  return new DatabaseSync(url, { timeout: BUSY_TIMEOUT_MS })
 }
 
 /**
@@ -271,10 +368,17 @@ function openForReading(path: string): DatabaseSync {
       readonly.close()
       throw problem
     }
-  } catch {
-    const readwrite = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS })
-    readwrite.prepare("SELECT count(*) FROM sqlite_master").get()
-    return readwrite
+  } catch (problem) {
+    // A lock is not what a read-write connection gets around: it would only wait again.
+    if (isBusy(problem)) throw problem
+    const readwrite = openExisting(path)
+    try {
+      readwrite.prepare("SELECT count(*) FROM sqlite_master").get()
+      return readwrite
+    } catch (problem) {
+      readwrite.close()
+      throw problem
+    }
   }
 }
 
@@ -412,6 +516,8 @@ export function describeRefusal(refusal: DatabaseRefusal): string {
       return `${refusal.path} is not a database this app can read: ${refusal.detail}. Nothing was changed. Check the configured data directory.`
     case "newer-schema":
       return `${refusal.path} was written by a newer version: it has applied ${refusal.unknown}, which this version does not ship (its newest is ${refusal.newestKnown}). Nothing was changed. Run a version that knows this database, or restore a copy taken before the upgrade.`
+    case "locked":
+      return `${refusal.path} is in use: ${refusal.detail}. No migration was applied. Close whatever else has the file open, then open it again.`
     case "not-adoptable":
       return refusal.reason === "no-baseline"
         ? `${refusal.path} has tables but no d1_migrations, and this version ships no migrations to adopt it onto. Nothing was changed. Check the configured data directory.`

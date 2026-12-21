@@ -75,3 +75,21 @@ export function identifierName(token: Token): string {
   const inner = token.text.slice(1, token.text.endsWith(close) ? -1 : undefined)
   return close === "]" ? inner : inner.replaceAll(`${close}${close}`, close)
 }
+
+/** A statement's tokens after a leading `WITH … AS (…)` clause, from the statement it prefixes. */
+export function withoutCte(tokens: readonly Token[]): readonly Token[] {
+  if (tokens[0]?.text.toUpperCase() !== "WITH") return tokens
+  let depth = 0
+  for (const [index, token] of tokens.entries()) {
+    if (token.text === "(") depth++
+    else if (token.text === ")") depth--
+    else if (
+      depth === 0 &&
+      token.kind === "word" &&
+      /^(DELETE|UPDATE|INSERT|REPLACE|SELECT)$/i.test(token.text)
+    ) {
+      return tokens.slice(index)
+    }
+  }
+  return tokens
+}

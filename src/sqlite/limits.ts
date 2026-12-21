@@ -1,5 +1,22 @@
+import { MAX_STATEMENT_BYTES } from "./rules.ts"
+
 /** D1's limit on bound parameters per statement. `node:sqlite` allows far more. */
 export const MAX_BOUND_PARAMETERS = 100
+
+/**
+ * D1's limits as `node:sqlite` names them: bound parameters in a statement, a
+ * statement's bytes, and the bytes of one string, blob or row. A Node
+ * connection given these refuses a statement D1 would refuse for its size.
+ */
+export const D1_LIMITS: {
+  readonly variableNumber: number
+  readonly sqlLength: number
+  readonly length: number
+} = {
+  variableNumber: MAX_BOUND_PARAMETERS,
+  sqlLength: MAX_STATEMENT_BYTES,
+  length: 2_000_000,
+}
 
 /**
  * `rows` in chunks small enough that a multi-row insert stays within D1's
