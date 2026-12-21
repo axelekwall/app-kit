@@ -173,12 +173,13 @@ with a one-line reason.
 block, or those of the workspace it is checked out in, declare it in one line of this form:
 `Automated review: <reviewer>. Request with <how>.` With such a line, ask the reviewer as it
 says, on each pull request, once the findings of your own pass and the fresh-context review are
-fixed or answered. Wait for its answer before handing over, read it on the pull request, since
-not every reviewer leaves threads, and handle its findings like any review thread. Say in the
-stack summary when no answer came. Ask again only after a push that changes behaviour, unless
-those instructions say otherwise. Without such a line, no automated reviewer runs: ask for none,
-and your own pass and the fresh-context review are the only reviews before the owner's. Either
-way, make both real passes, not skims.
+fixed or answered. Wait for its answer before handing over, up to 30 minutes for each request;
+after that, hand over and say in the stack summary that no answer came. Read the answer on the
+pull request, since not every reviewer leaves threads, and handle its findings like any review
+thread. Ask again only after a push that changes behaviour. Those instructions win where they say
+otherwise, and the repository's line wins over the workspace's. Without such a line, no automated
+reviewer runs: ask for none, and your own pass and the fresh-context review are the only reviews
+before the owner's. Either way, make both real passes, not skims.
 
 Before handing over, run `node scripts/pr-reviews.ts` across the stack: fix valid findings in the
 pull request they belong to (restack with rebase and `--force-with-lease`), and answer invalid

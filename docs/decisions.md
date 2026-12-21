@@ -1157,6 +1157,7 @@ its repository has.
   neither. Its findings are handled like any review thread, so `scripts/pr-reviews.ts` and the
   stack summary stay as they are.
 - **The agent waits for the answer before it hands over.** The script lists threads only, so it
-  prints the same for a review that has not come yet as for one without findings.
+  prints the same for a review that has not come yet as for one without findings. The wait ends
+  after 30 minutes, so a reviewer that is down does not block the handover.
 - **Not a value in `app-kit.json`.** Sync could write the reviewer into the block, but a
   workspace that holds several repositories declares it once, outside all of them.
