@@ -60,27 +60,30 @@ export function replayMigrations(
 
 /**
  * The primary keys that can hold NULL once every migration is applied, each
- * under the migration that left it so. Drizzle Kit 1.0 writes `.notNull()` on
+ * under the last migration that created its table, a rebuild included. Drizzle Kit 1.0 writes `.notNull()` on
  * a text key without `NOT NULL`, and SQLite then accepts any number of NULL
  * keys. A caller reports these as warnings: every history Kit 1.0 wrote has
  * them, and an applied migration cannot be edited. Empty when a migration
  * fails, which `replayMigrations` reports.
  */
 export function checkPrimaryKeys(migrations: readonly Migration[]): MigrationProblem[] {
-  // Foreign keys off: only the schema matters, and a migration's own rows must not stop it.
-  const file = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false })
+  const file = new DatabaseSync(":memory:")
   let nullable = new Map<string, MigrationProblem>()
   try {
     for (const migration of migrations.toSorted((a, b) => compareMigrationNames(a.name, b.name))) {
-      for (const statement of splitStatements(migration.sql)) {
+      const statements = splitStatements(migration.sql)
+      file.exec("BEGIN")
+      for (const statement of statements) {
         if (TRANSACTION.has(statement.tokens[0]?.text.toUpperCase() ?? "")) continue
         file.exec(statement.text)
       }
+      file.exec("COMMIT")
       const before = nullable
+      const created = tablesCreatedBy(statements)
       nullable = new Map(
         [...nullableKeyColumns(file)].map(([key, { table, column }]) => [
           key,
-          before.get(key) ?? {
+          (created.has(table.toLowerCase()) ? undefined : before.get(key)) ?? {
             rule: "nullable-primary-key",
             migration: migration.name,
             message: `${table}.${column} is in a primary key and can hold NULL; add NOT NULL to its column in the SQL while the migration is not applied yet, or in the table's next rebuild`,
@@ -98,6 +101,24 @@ export function checkPrimaryKeys(migrations: readonly Migration[]): MigrationPro
   } finally {
     file.close()
   }
+}
+
+/** The tables a migration creates or renames another to, in lower case. */
+function tablesCreatedBy(statements: readonly Statement[]): Set<string> {
+  const created = new Set<string>()
+  for (const { tokens } of statements) {
+    const words = tokens.map((token) => (token.kind === "word" ? token.text.toUpperCase() : ""))
+    let name: Token | undefined
+    if (words[0] === "CREATE" && words[1] === "TABLE" && words[2] !== "IF") {
+      // The name, or main.t, ends at the column list or at AS SELECT.
+      name = tokens[tokens.findIndex((token, at) => token.text === "(" || words[at] === "AS") - 1]
+    } else if (words[0] === "ALTER") {
+      const rename = words.indexOf("RENAME")
+      if (rename !== -1 && words[rename + 1] === "TO") name = tokens[rename + 2]
+    }
+    if (name !== undefined) created.add(identifierName(name).toLowerCase())
+  }
+  return created
 }
 
 function replay(
@@ -396,10 +417,10 @@ function insertRow(
     }
     const all = [...values.keys()]
     for (const names of [all, all.filter((name) => required.has(name))]) {
-      if (names.length === 0) {
-        return tryInsert(file, `INSERT INTO ${quote(table)} DEFAULT VALUES`, [])
-      }
-      const statement = `INSERT INTO ${quote(table)} (${names.map(quote).join(", ")}) VALUES (${names.map(() => "?").join(", ")})`
+      const statement =
+        names.length === 0
+          ? `INSERT INTO ${quote(table)} DEFAULT VALUES`
+          : `INSERT INTO ${quote(table)} (${names.map(quote).join(", ")}) VALUES (${names.map(() => "?").join(", ")})`
       const reason = tryInsert(
         file,
         statement,
@@ -459,15 +480,22 @@ function listedValues(file: DatabaseSync, table: string): Map<string, SQLInputVa
   return values
 }
 
-/** The value of a string or number literal, signed or not; undefined for anything else. */
+/**
+ * The value of a string or number literal, signed or not; undefined for
+ * anything else. An integer is a bigint: `node:sqlite` binds a number as a
+ * REAL, which loses digits past 2^53 and is '1.0' in a text column.
+ */
 function literalOf(item: readonly Token[]): SQLInputValue | undefined {
   const signed = item[0]?.text === "-" || item[0]?.text === "+"
   const literal = item[signed ? 1 : 0]
   if (literal === undefined || item.length !== (signed ? 2 : 1)) return undefined
   if (literal.kind === "string" && !signed) return literal.text.slice(1, -1).replaceAll("''", "'")
   if (literal.kind !== "number") return undefined
-  const sign = item[0]?.text === "-" ? -1 : 1
-  return sign * Number(literal.text)
+  const negative = item[0]?.text === "-"
+  if (/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(literal.text)) {
+    return negative ? -BigInt(literal.text) : BigInt(literal.text)
+  }
+  return negative ? -Number(literal.text) : Number(literal.text)
 }
 
 interface ForeignKey {

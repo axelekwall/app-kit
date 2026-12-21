@@ -238,8 +238,9 @@ function baseMigrations(app: string, ref: string, dir: string): Migration[] {
   const read = (paths: readonly string[], prefix: string) =>
     paths.map((path) => ({ name: path.slice(prefix.length), sql: git("show", `${ref}:./${path}`) }))
 
-  const own = migrationFiles(list(folder), folder)
-  if (own.length > 0) return read(own, `${folder}/`)
+  // An empty path is the app's directory itself, which git calls `.`.
+  const own = migrationFiles(list(folder || "."), folder)
+  if (own.length > 0) return read(own, prefixOf(folder))
   return movedFolders(list("."), folder)
     .filter((moved) => !holdsMigrations(join(app, moved)))
     .flatMap((moved) => read(migrationFiles(list(moved), moved), `${moved}/`))
@@ -262,12 +263,16 @@ function holdsMigrations(folder: string): boolean {
 
 /** The paths under `folder` that hold a migration, in either Drizzle Kit layout. */
 function migrationFiles(paths: readonly string[], folder: string): string[] {
-  const prefix = `${folder}/`
+  const prefix = prefixOf(folder)
   return paths.filter(
     (path) =>
       path.startsWith(prefix) &&
       /^(?:[^/.][^/]*\/migration\.sql|[^/.][^/]*\.sql)$/.test(path.slice(prefix.length)),
   )
+}
+
+function prefixOf(folder: string): string {
+  return folder === "" ? "" : `${folder}/`
 }
 
 /** The folders other than `folder` that hold migrations, among the app's paths. */

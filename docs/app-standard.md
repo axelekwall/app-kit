@@ -92,7 +92,7 @@ Until it lands, these points from it are settled:
 - **One migration history for both targets.** Plain SQL files in
   `migrations/<timestamp>_<name>/migration.sql`, forward-only, held to the migration standard by
   `app-kit check-migrations` in `verify` (against the pull request's base in CI, and against
-  the merge-base with `origin/main` elsewhere). On Workers, CI
+  the merge-base with `origin/main` in a local checkout). On Workers, CI
   applies them with `cf d1 migrations apply` and checks the references they left before the
   deploy ([Build and CI](#build-and-ci)); the standalone target applies them at startup, after a copy of
   the file. Because CI migrates before it deploys (#16), the Worker still running meets the new

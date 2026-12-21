@@ -166,6 +166,20 @@ describe("replayMigrations", () => {
   })
 
   test.each([
+    ["an integer past 2^53", "`kind` integer NOT NULL CHECK (`kind` IN (9007199254740993))"],
+    ["integers in a text column", "`kind` text NOT NULL CHECK (`kind` IN (1, 2))"],
+    ["a value beside a default", "`kind` text NOT NULL DEFAULT 'old' CHECK (`kind` IN ('new'))"],
+  ])("seeds a table whose CHECK lists %s", (_, column) => {
+    const init = migration("20260101000000_init", `CREATE TABLE \`list\` (${column});`)
+    const next = migration(
+      "20260102000000_next",
+      "CREATE TABLE `one` (`n` integer CHECK (`n` = 1));",
+      "INSERT INTO `one` SELECT count(*) FROM `list`;",
+    )
+    expect(replayMigrations([init, next])).toEqual([])
+  })
+
+  test.each([
     ["excludes the listed values", "`kind` NOT IN ('plain') AND `kind` GLOB 'pl*'"],
     ["lists expressions", "`kind` IN ('pl' || 'ain')"],
   ])("reports a table whose CHECK %s", (_, check) => {
@@ -310,6 +324,32 @@ describe("checkPrimaryKeys", () => {
       "20260101000000_init: pair.y",
       "20260102000000_rebuild: b.id",
     ])
+  })
+
+  test("names the rebuild that kept a key nullable, not the migration before it", () => {
+    expect(
+      keys(
+        migration("20260101000000_init", "CREATE TABLE `a` (`id` text PRIMARY KEY);"),
+        kitRebuildOf("a", "`id` text PRIMARY KEY, `note` text", "`id`"),
+        migration("20260103000000_more", "ALTER TABLE `a` ADD `more` text;"),
+      ),
+    ).toEqual(["20260102000000_rebuild: a.id"])
+  })
+
+  test("applies foreign key actions, so a reused id does not stop it", () => {
+    expect(
+      keys(
+        migration(
+          "20260101000000_init",
+          "CREATE TABLE `p` (`id` integer PRIMARY KEY);",
+          "CREATE TABLE `c` (`id` text PRIMARY KEY, `p` integer REFERENCES `p`(`id`) ON DELETE CASCADE);",
+          "INSERT INTO `p` VALUES (1), (2);",
+          "INSERT INTO `c` VALUES ('c', 1);",
+          "DELETE FROM `p` WHERE `id` = 1;",
+          "INSERT INTO `c` VALUES ('c', 2);",
+        ),
+      ),
+    ).toEqual(["20260101000000_init: c.id"])
   })
 
   test("passes keys SQLite keeps NULL out of", () => {

@@ -190,6 +190,15 @@ describe("app-kit check-migrations", () => {
     expect(result.code).toBe(1)
   })
 
+  test("takes the app's own directory as the folder", async () => {
+    app = join(app, "migrations")
+    expect(checkMigrations("--dir", ".", "--base", "main").code).toBe(0)
+    await writeFile(join(app, "20261201000000_init/migration.sql"), "SELECT 1;")
+    const edited = checkMigrations("--dir", ".", "--base", "main")
+    expect(edited.stderr).toContain("is on the base and changed here")
+    expect(edited.code).toBe(1)
+  })
+
   test("takes an absolute folder", async () => {
     const result = checkMigrations("--dir", join(app, "migrations"), "--base", "main")
     expect(result.code).toBe(0)
