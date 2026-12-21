@@ -417,6 +417,32 @@ describe("a file another connection has open", () => {
     copy.close()
   })
 
+  test("keeps the copy of what was migrated when pruning, on a clock that stands still", () => {
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'before')")
+    const options = {
+      create: true,
+      migrations: [NOTE, NOTE_INDEX],
+      journalMode: "delete",
+      copiesKept: 1,
+      now: () => 1_700_000_000_000,
+    } as const
+    const other = new DatabaseSync(path)
+    other.prepare("SELECT * FROM note").all()
+    expect(openDatabase(path, options).ok).toBe(false)
+    other.exec("UPDATE note SET body = 'between'")
+    expect(openDatabase(path, options).ok).toBe(false)
+    // Back to what the first copy holds.
+    other.exec("UPDATE note SET body = 'before'")
+    other.close()
+
+    const { backup } = openAndClose(options.migrations, options)
+    expect(preMigrationCopies(path)).toEqual([backup])
+    const copy = new DatabaseSync(backup ?? "", { readOnly: true })
+    expect(copy.prepare("SELECT body FROM note").all()).toEqual([{ body: "before" }])
+    copy.close()
+  })
+
   test("keeps the copy from before an adoption when the switch after it is refused", () => {
     run("CREATE TABLE note (id text PRIMARY KEY NOT NULL, body text NOT NULL)")
     run("INSERT INTO note VALUES ('n1', 'kept'); PRAGMA journal_mode = WAL")

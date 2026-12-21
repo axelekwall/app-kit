@@ -444,11 +444,14 @@ function copyBeside(
   const extension = extname(path)
   const stem = basename(path, extension)
   const folder = folderOf(migration)
-  const earlier = preMigrationCopies(path, known).find(
+  const copies = preMigrationCopies(path, known)
+  const earlier = copies.find(
     (copy) => copyName(basename(copy), `${stem}.before-`, extension)?.folder === folder,
   )
+  // Later than every other copy, whatever the clock says, since pruning keeps the newest.
   // Clamped, so an injected clock below zero still names a copy the match recognises.
-  const stamp = Math.max(0, Math.trunc(now()))
+  const newest = copyName(basename(copies[0] ?? ""), `${stem}.before-`, extension)?.stamp ?? -1
+  const stamp = Math.max(0, Math.trunc(now()), newest + 1)
   const named = (at: number) =>
     join(
       dirname(path),
