@@ -139,10 +139,10 @@ An app that moves to D1 goes on from there, with writes stopped until the last s
 4. Run `app-kit d1-data push <file> <database-id>`, with `CLOUDFLARE_API_TOKEN` and
    `CLOUDFLARE_ACCOUNT_ID` set. It checks the count of every table it moves. **It does not move
    virtual tables**, such as an FTS5 index, and says nothing about them.
-5. In the next migration, empty each virtual table, since the baseline's rows may have reached it
-   through a trigger, fill it from the ordinary ones, then create the triggers again. Text stored
-   only in a virtual table has to be copied to an ordinary one before the push. Query a filled
-   table on D1, then send the traffic to the Worker.
+5. In the next migration, drop each virtual table and create it again, since the baseline's rows
+   may have reached it through a trigger, fill it from the ordinary ones, then create the triggers
+   again. Text stored only in a virtual table has to be copied to an ordinary one before the push.
+   Search a filled table on D1 with `MATCH`, then send the traffic to the Worker.
 
 ## Auth
 
