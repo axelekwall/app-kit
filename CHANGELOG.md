@@ -65,7 +65,7 @@ besides bumping the version and running the install and `kit:sync`.
   can keep the shipped name), or into its baseline. `check-migrations` refuses a folder that
   sorts before the newest migration on the base branch, as the shipped name would in an app
   with newer migrations. A database records a migration by its folder's name, so the name is
-  the app's to choose. The first app already has them.
+  the app's to choose. An app with the first app's tables already has them.
 - `createAuth` takes the app's name, which issued keys start with, and `title`, the name its
   pages show, which defaults to the app's name.
 - `readAuthConfig`'s `dev` is the Workers dev server's flag. A standalone Node entry point keeps
