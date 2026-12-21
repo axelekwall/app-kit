@@ -386,7 +386,7 @@ describe("a file another connection has open", () => {
     ])
   })
 
-  test("leaves no copy when it is refused, so the next open copies what is there then", () => {
+  test("copies the file again after a refusal when something was written in between", () => {
     openAndClose([NOTE])
     run("INSERT INTO note VALUES ('n1', 'before')")
     const other = new DatabaseSync(path)
@@ -394,7 +394,11 @@ describe("a file another connection has open", () => {
     const options = { create: true, migrations: [NOTE, NOTE_INDEX], journalMode: "delete" } as const
     const refused = openDatabase(path, options)
     expect(refused.ok ? null : refused.refusal.kind).toBe("locked")
-    expect(preMigrationCopies(path)).toEqual([])
+    expect(preMigrationCopies(path)).toHaveLength(1)
+
+    // Nothing written since: the same copy serves.
+    openDatabase(path, options)
+    expect(preMigrationCopies(path)).toHaveLength(1)
 
     other.exec("INSERT INTO note VALUES ('n2', 'after the refusal')")
     other.close()

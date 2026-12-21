@@ -1126,9 +1126,11 @@ Issue #47 ([plan](plans/v0.4.0.md)). The option names and defaults are the issue
   them may be in. The refusal says no migration was applied rather than that nothing changed: a
   file adopted just before the switch keeps its `d1_migrations` row, and the next open goes on
   from there.
-- **A refused open deletes the copy it took**, unless it adopted the file. The refusal asks for
-  another open, which would reuse the copy (D25) without what was written in between. A copy
-  from an earlier open is left alone, as is the one from before an adoption, the only way back.
+- **A retry reuses an earlier copy only when the file still holds the same.** `locked` asks for
+  another open, and what was written in between was missing from the reused copy (D25). The new
+  copy is taken and compared with the earlier one byte by byte, and dropped when they are equal, so
+  a crash loop still leaves one. Deleting the copy on a refusal was rejected: another process
+  opening the file may have reported it as its own.
 - **A file system that cannot do WAL is not `locked`.** SQLite then answers with another mode
   and no error, and closing other connections would not help, so that still throws.
 - **A batch only reads when every statement starts with `SELECT`**, or with a `WITH` clause that

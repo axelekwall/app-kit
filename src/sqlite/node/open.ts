@@ -31,7 +31,18 @@
  */
 
 import { randomUUID } from "node:crypto"
-import { existsSync, linkSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs"
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  realpathSync,
+  rmSync,
+} from "node:fs"
 import { basename, dirname, extname, join } from "node:path"
 import { DatabaseSync, type DatabaseLimits } from "node:sqlite"
 import { pathToFileURL } from "node:url"
@@ -137,18 +148,13 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
   if (!existed && !options.create) return { ok: false, refusal: { kind: "absent", path } }
 
   let backup: string | null = null
-  // A copy this open took and must not leave behind when it refuses: a later
-  // open would reuse it, without what was written to the file in between.
-  let fresh: string | null = null
   if (existed) {
     options.beforeInspecting?.()
     const inspected = inspect(path, known)
     if (!inspected.ok) return inspected
     if (inspected.changes !== null && inspected.holdsData) {
       try {
-        const copy = copyBeside(path, inspected.changes, known, options.now ?? Date.now)
-        backup = copy.path
-        if (copy.created) fresh = copy.path
+        backup = copyBeside(path, inspected.changes, known, options.now ?? Date.now)
       } catch (problem) {
         const refusal = absentOrLocked(path, problem)
         if (refusal !== null) return { ok: false, refusal }
@@ -157,10 +163,6 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
     }
   }
 
-  const refuse = (refusal: DatabaseRefusal): OpenResult<R> => {
-    if (fresh !== null) rmSync(fresh, { force: true })
-    return { ok: false, refusal }
-  }
   options.beforeMigrating?.()
   let file: DatabaseSync
   if (options.create) {
@@ -171,7 +173,7 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
       file = openExisting(path)
     } catch (problem) {
       const refusal = absentOrLocked(path, problem)
-      if (refusal !== null) return refuse(refusal)
+      if (refusal !== null) return { ok: false, refusal }
       throw problem
     }
   }
@@ -192,8 +194,6 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
       }
       if (adoption.kind === "adopted") {
         adopted = adoption.baseline
-        // The only way back to Drizzle's journal, which the adoption dropped.
-        fresh = null
         warnings = adoption.keyDifferences
       }
     } else if (needsAdoption(file)) {
@@ -226,10 +226,10 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
     }
   } catch (problem) {
     file.close()
-    if (problem instanceof RefusedWhileMigrating) return refuse(problem.refusal)
+    if (problem instanceof RefusedWhileMigrating) return { ok: false, refusal: problem.refusal }
     // Once migrating, some migrations may be in, which a refusal would not say.
     const refusal = migrating ? null : absentOrLocked(path, problem)
-    if (refusal !== null) return refuse(refusal)
+    if (refusal !== null) return { ok: false, refusal }
     throw problem
   }
 }
@@ -438,37 +438,59 @@ function copyBeside(
   migration: string,
   known: readonly Migration[],
   now: () => number,
-): { path: string; created: boolean } {
+): string {
   const extension = extname(path)
   const stem = basename(path, extension)
   const folder = folderOf(migration)
-  // An earlier open failed on this migration and rolled it back, so its copy still holds the file.
   const earlier = preMigrationCopies(path, known).find(
     (copy) => copyName(basename(copy), `${stem}.before-`, extension)?.folder === folder,
   )
-  if (earlier !== undefined) return { path: earlier, created: false }
   // Clamped, so an injected clock below zero still names a copy the match recognises.
   const stamp = String(Math.max(0, Math.trunc(now()))).padStart(STAMP_DIGITS, "0")
   const target = join(dirname(path), `${stem}.before-${folder}-${stamp}${extension}`)
   // Written under a name of its own and linked into place once complete: a failed
   // VACUUM INTO can leave a partial file behind, which must not pass for the copy.
   const partial = `${target}.partial-${process.pid}-${randomUUID()}.tmp`
-  let created = true
   const file = openForReading(path)
   try {
     file.prepare("VACUUM INTO ?").run(partial)
+    // An earlier open failed or was refused before it migrated, and nothing was written since.
+    if (earlier !== undefined && sameBytes(earlier, partial)) return earlier
     try {
       linkSync(partial, target)
     } catch (problem) {
       // Another process opening at the same moment linked its complete copy first.
       if ((problem as NodeJS.ErrnoException).code !== "EEXIST") throw problem
-      created = false
     }
   } finally {
     file.close()
     rmSync(partial, { force: true })
   }
-  return { path: target, created }
+  return target
+}
+
+/** Whether two files hold the same bytes: `VACUUM INTO` writes the same ones for the same content. */
+function sameBytes(one: string, other: string): boolean {
+  const files: number[] = []
+  try {
+    files.push(openSync(one, "r"))
+    files.push(openSync(other, "r"))
+    const [a = -1, b = -1] = files
+    if (fstatSync(a).size !== fstatSync(b).size) return false
+    const left = Buffer.alloc(1 << 20)
+    const right = Buffer.alloc(1 << 20)
+    for (;;) {
+      const read = readSync(a, left)
+      if (readSync(b, right) !== read || !left.equals(right)) return false
+      if (read === 0) return true
+    }
+  } catch (problem) {
+    // Another process pruned the earlier copy in between.
+    if ((problem as NodeJS.ErrnoException).code === "ENOENT") return false
+    throw problem
+  } finally {
+    for (const file of files) closeSync(file)
+  }
 }
 
 /** Milliseconds since the epoch have 13 digits until the year 2286. */
