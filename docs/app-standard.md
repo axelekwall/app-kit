@@ -124,22 +124,25 @@ request. It is for databases that Drizzle's own migrator tracked. One that alrea
    adopting a file whose old keys lack it succeeds, with a warning.
 6. Run `APP_KIT_MIGRATIONS_SQUASH=1 vp run verify`. Put the label `squash-migrations` on the pull
    request before the push that CI should pass: adding the label starts no run.
-7. Standalone: `openDatabase` adopts each existing file at its next start, after a copy.
+7. Standalone: remove the call to Drizzle's migrator, so that `openDatabase` alone migrates. It
+   adopts each existing file at its next start, after a copy.
 
 An app that moves to D1 goes on from there, with writes stopped until the last step:
 
 1. With `INSERT` triggers in the schema, drop them in a migration of its own, after the squash,
    and start the app once so that the file has it. On D1 they would run for every imported row,
    and `d1-data push` only checks the file's.
-2. Stop the standalone app. Create the D1 database and deploy the Worker, which applies the
-   migrations, where no traffic reaches it yet.
+2. Stop the standalone app. Give a key to every row whose primary key is NULL: an adopted file can
+   hold one, and D1 refuses it under the baseline's `NOT NULL`. Create the D1 database and deploy
+   the Worker, which applies the migrations, where no traffic reaches it yet.
 3. Delete the rows the baseline inserted on D1: `d1-data push` refuses a database with rows.
 4. Run `app-kit d1-data push <file> <database-id>`, with `CLOUDFLARE_API_TOKEN` and
    `CLOUDFLARE_ACCOUNT_ID` set. It checks the count of every table it moves. **It does not move
    virtual tables**, such as an FTS5 index, and says nothing about them.
-5. In the next migration, fill each virtual table from the ordinary ones, then create the triggers
-   again. Text stored only in a virtual table has to be copied to an ordinary one before the push.
-   Query a filled table on D1, then send the traffic to the Worker.
+5. In the next migration, empty each virtual table, since the baseline's rows may have reached it
+   through a trigger, fill it from the ordinary ones, then create the triggers again. Text stored
+   only in a virtual table has to be copied to an ordinary one before the push. Query a filled
+   table on D1, then send the traffic to the Worker.
 
 ## Auth
 
