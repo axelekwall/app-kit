@@ -125,7 +125,7 @@ the tarball
 
 ## D7 — No automated pull request review
 
-**Date:** 2026-10-27 · **Status:** accepted (the owner's decision)
+**Date:** 2026-10-27 · **Status:** accepted (the owner's decision) · Superseded by D41
 
 The owner turned off Codex's automatic review of pull requests. The shared agent workflow no
 longer says a reviewer arrives within minutes: the agent's own review of its diff is the only
@@ -137,10 +137,11 @@ Codex's notes.
 
 **Date:** 2026-10-27 · **Status:** accepted-by-default
 
-Amends D7. With no automated reviewer, the agent's own pass was the only review before the
-owner's, and an agent reviewing its own diff reads it through its own intent. The shared
-workflow now adds a second review after that pass, by a reviewer with a fresh context: a
-subagent, or a new session of any agent. The second app already worked this way in its slice 4.
+Amends D7, which D41 supersedes; this review stays. With no automated reviewer, the agent's own
+pass was the only review before the owner's, and an agent reviewing its own diff reads it through
+its own intent. The shared workflow now adds a second review after that pass, by a reviewer with
+a fresh context: a subagent, or a new session of any agent. The second app already worked this
+way in its slice 4.
 
 - **The brief is the diff, the plan section and the rules**, not the author's conclusions. A
   reviewer handed the author's reading of the change tends to confirm it.
@@ -1137,3 +1138,25 @@ Issue #47 ([plan](plans/v0.4.0.md)). The option names and defaults are the issue
   leads to one. Anything else, a `PRAGMA` or a leading comment included, takes the write lock as
   before. A `SELECT` that did write, through a function an app registers, would take the lock at
   that point instead of at the start.
+
+## D41 — A repository declares its automated review in one line
+
+**Date:** 2026-12-22 · **Status:** accepted-by-default (that such a review may run is the owner's
+decision)
+
+Supersedes D7. The shared block said that no automated reviewer runs on pull requests, which is
+no longer true everywhere it is synced to. An agent that followed it would not ask for a review
+its repository has.
+
+- **The declaration is one line**, `Automated review: <reviewer>. Request with <how>.`, in the
+  repository's own instructions or in those of the workspace it is checked out in. The block
+  gives the form and what to do with it; it names no reviewer, since it is the same in every app.
+- **No line means no automated review**, as under D7. An app that adds none works as before, and
+  an agent does not go looking for a reviewer, or ask one that is not set up.
+- **It comes after the agent's own pass and the fresh-context review** (D8), and replaces
+  neither. Its findings are handled like any review thread, so `scripts/pr-reviews.ts` and the
+  stack summary stay as they are.
+- **The agent waits for the answer before it hands over.** The script lists threads only, so it
+  prints the same for a review that has not come yet as for one without findings.
+- **Not a value in `app-kit.json`.** Sync could write the reviewer into the block, but a
+  workspace that holds several repositories declares it once, outside all of them.

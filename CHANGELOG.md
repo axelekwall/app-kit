@@ -60,6 +60,11 @@ besides bumping the version and running the install and `kit:sync`.
 - **A `locked` refusal** (#47, D39) from `openDatabase` when another connection keeps the file
   from being read or switched to the journal mode, with the next step in `describeRefusal`.
 - **A batch that only reads no longer takes the write lock** on Node (#47, D39).
+- **The shared agent workflow knows a declared automated review** (D41, in place of D7). Where
+  the repository's or workspace's instructions hold the line
+  `Automated review: <reviewer>. Request with <how>.`, the agent asks for that review
+  once the findings of its own are handled, waits for it, and handles its findings like any review
+  thread. Without the line nothing changes.
 - **What the first apps had to find by hand** (#49): the app standard has a squash recipe, from
   Drizzle Kit 0.x's flat files to the baseline, and what to know about workerd in tests, secrets
   in tests, Drizzle Kit in nested worktrees and Static Assets' headers. The README lists what the
@@ -75,6 +80,9 @@ besides bumping the version and running the install and `kit:sync`.
   `APP_KIT_MIGRATIONS_SQUASH=1 vp run verify`; the pull request still needs its label. On a
   branch stacked above a squash, name the branch below instead:
   `APP_KIT_MIGRATIONS_BASE=<branch> vp run verify`.
+- **The shared block has new wording on automated reviews**: `vp run kit:sync` writes it. A
+  repository with such a review adds the line `Automated review: <reviewer>. Request with <how>.`
+  to its own part of `AGENTS.md`, or its workspace's instructions hold it.
 - **An app still moving onto the `tsconfig` base** changes code for `exactOptionalPropertyTypes`,
   `erasableSyntaxOnly` (no parameter properties) and `verbatimModuleSyntax`, sets its own `lib`
   in a Worker, since the base's has the DOM, and uses `.ts` extensions and
