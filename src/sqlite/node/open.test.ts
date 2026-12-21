@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -322,6 +331,27 @@ describe("a file that goes away while it is being opened", () => {
     expect(existsSync(path)).toBe(false)
   })
 
+  test("a path through a symlink and .. still opens the file it names", () => {
+    const named = join(directory, "far", "app.sqlite")
+    mkdirSync(join(directory, "far", "data"), { recursive: true })
+    symlinkSync(join(directory, "far", "data"), join(directory, "link"))
+    // Both exist: the file beside the link, and the one the path names.
+    openAndClose([NOTE])
+    const beside = path
+    path = named
+    openAndClose([NOTE])
+
+    path = `${directory}/link/../app.sqlite`
+    const opened = openDatabase(path, { create: false, migrations: [NOTE, NOTE_INDEX] })
+    if (!opened.ok) throw new Error(describeRefusal(opened.refusal))
+    opened.value.db.close()
+    const count = "SELECT count(*) AS n FROM d1_migrations"
+    path = named
+    expect(query(count)).toEqual([{ n: 2 }])
+    path = beside
+    expect(query(count)).toEqual([{ n: 1 }])
+  })
+
   test("a path with characters a URI reserves still opens the file it names", () => {
     path = join(directory, "a b?mode=ro#100%.sqlite")
     openAndClose([NOTE])
@@ -354,6 +384,38 @@ describe("a file another connection has open", () => {
     expect(openAndClose([NOTE, NOTE_INDEX], { journalMode: "delete" }).applied).toEqual([
       NOTE_INDEX.name,
     ])
+  })
+
+  test("leaves no copy when it is refused, so the next open copies what is there then", () => {
+    openAndClose([NOTE])
+    run("INSERT INTO note VALUES ('n1', 'before')")
+    const other = new DatabaseSync(path)
+    other.prepare("SELECT * FROM note").all()
+    const options = { create: true, migrations: [NOTE, NOTE_INDEX], journalMode: "delete" } as const
+    const refused = openDatabase(path, options)
+    expect(refused.ok ? null : refused.refusal.kind).toBe("locked")
+    expect(preMigrationCopies(path)).toEqual([])
+
+    other.exec("INSERT INTO note VALUES ('n2', 'after the refusal')")
+    other.close()
+    const { backup } = openAndClose(options.migrations, options)
+    const copy = new DatabaseSync(backup ?? "", { readOnly: true })
+    expect(copy.prepare("SELECT id FROM note ORDER BY id").all()).toEqual([
+      { id: "n1" },
+      { id: "n2" },
+    ])
+    copy.close()
+  })
+
+  test("keeps the copy from before an adoption when the switch after it is refused", () => {
+    run("CREATE TABLE note (id text PRIMARY KEY NOT NULL, body text NOT NULL)")
+    run("INSERT INTO note VALUES ('n1', 'kept'); PRAGMA journal_mode = WAL")
+    const other = new DatabaseSync(path)
+    other.prepare("SELECT * FROM note").all()
+    const opened = openDatabase(path, { create: true, migrations: [NOTE], journalMode: "delete" })
+    other.close()
+    expect(opened.ok ? null : opened.refusal.kind).toBe("locked")
+    expect(preMigrationCopies(path)).toHaveLength(1)
   })
 
   test("is refused as locked, not unreadable, when it cannot be read", { timeout: 30_000 }, () => {
