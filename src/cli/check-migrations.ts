@@ -6,10 +6,10 @@
 
 import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs"
-import { join, relative, resolve } from "node:path"
+import { isAbsolute, join, relative, resolve, sep } from "node:path"
 
 import { readMigrations, type Migration } from "../sqlite/node/migrations.ts"
-import { replayMigrations, SuppliedRowsError } from "../sqlite/node/replay.ts"
+import { checkPrimaryKeys, replayMigrations, SuppliedRowsError } from "../sqlite/node/replay.ts"
 import {
   checkHistory,
   checkLayout,
@@ -21,7 +21,10 @@ import {
 export interface CheckMigrationsOptions {
   /** The migrations folder, relative to the app. */
   readonly dir: string
-  /** A git ref to hold the history against: the pull request's base branch. */
+  /**
+   * A git ref to hold the history against: the pull request's base branch.
+   * Without one, the merge-base with `origin/main`, where there is one.
+   */
   readonly base?: string
   /** Allow the squash: every migration on the base replaced by one baseline. */
   readonly squash: boolean
@@ -35,8 +38,8 @@ export const CHECK_MIGRATIONS_USAGE =
 /**
  * The options, or a message naming what is wrong with the arguments. Without
  * `--base`, `APP_KIT_MIGRATIONS_BASE` gives it, and `APP_KIT_MIGRATIONS_SQUASH=1`
- * adds `--squash`: `worker.yml` sets them on a pull request, so the app's own
- * `verify` holds the history there and nowhere else.
+ * adds `--squash`: `worker.yml` sets them on a pull request, and a developer
+ * sets the second to run the app's `verify` on a squash branch.
  */
 export function parseCheckMigrations(
   args: readonly string[],
@@ -64,11 +67,10 @@ export function parseCheckMigrations(
       throw error
     }
   }
-  if (base === undefined && env.APP_KIT_MIGRATIONS_BASE) {
-    base = env.APP_KIT_MIGRATIONS_BASE
+  if (base === undefined) {
+    base = env.APP_KIT_MIGRATIONS_BASE || undefined
     squash ||= env.APP_KIT_MIGRATIONS_SQUASH === "1"
   }
-  if (squash && base === undefined) return "--squash needs --base"
   return {
     dir,
     squash,
@@ -85,6 +87,10 @@ export class CheckMigrationsRefusal extends Error {}
 export interface CheckMigrationsResult {
   readonly migrations: number
   readonly problems: readonly MigrationProblem[]
+  /** What the check found and does not fail on. */
+  readonly warnings: readonly MigrationProblem[]
+  /** What the history was held to, or why it was not, as a sentence. */
+  readonly history: string
 }
 
 export function checkMigrations(
@@ -107,20 +113,66 @@ export function checkMigrations(
   }))
   const head = readMigrations(folder)
   const rows = options.rows === undefined ? undefined : readRows(resolve(app, options.rows))
+  const base =
+    options.base === undefined
+      ? defaultBase(app, folder)
+      : { ref: options.base, history: `History held to ${options.base}.` }
+  if (options.squash && base.ref === null) {
+    throw new CheckMigrationsRefusal(`--squash needs a base. ${base.history} Pass --base.`)
+  }
   const problems = [
     ...checkLayout(entries),
     ...head.flatMap(checkStatements),
-    ...(options.base === undefined
+    ...(base.ref === null
       ? []
       : checkHistory(
-          baseMigrations(app, options.base, relative(realpathSync(app), folder)),
+          baseMigrations(app, base.ref, relative(realpathSync(app), folder)),
           // Flat files too, which the layout refuses, so an edited one reads as changed.
           [...head, ...flatMigrations(folder, entries)],
           { squash: options.squash },
         )),
     ...replay(head, rows),
   ]
-  return { migrations: head.length, problems }
+  return {
+    migrations: head.length,
+    problems,
+    warnings: checkPrimaryKeys(head),
+    history: base.history,
+  }
+}
+
+/**
+ * The commit this branch left `origin/main` at. A `null` ref, with the reason,
+ * where that cannot be told: the history rule is then skipped, as a check that
+ * was not asked for a base must not fail for lack of one.
+ */
+function defaultBase(app: string, folder: string): { ref: string | null; history: string } {
+  const git = (...args: string[]): string | null => {
+    try {
+      return execFileSync("git", args, {
+        cwd: app,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim()
+    } catch {
+      return null
+    }
+  }
+  const skipped = (reason: string) => ({ ref: null, history: `History not checked: ${reason}.` })
+  const repository = git("rev-parse", "--show-toplevel")
+  if (repository === null) return skipped("this is not a git repository")
+  const inside = relative(realpathSync(repository), folder)
+  if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
+    return skipped("the folder is outside this git repository")
+  }
+  // The full name, so a local branch or tag called origin/main is not taken for it.
+  const main = "refs/remotes/origin/main"
+  if (git("rev-parse", "--verify", "--quiet", `${main}^{commit}`) === null) {
+    return skipped("there is no origin/main here")
+  }
+  const ref = git("merge-base", "HEAD", main)
+  if (ref === null) return skipped("HEAD and origin/main share no commit here")
+  return { ref, history: `History held to ${ref.slice(0, 12)}, the merge-base with origin/main.` }
 }
 
 /** Drizzle Kit 0.x's `<dir>/<name>.sql` files, as the history names them. */

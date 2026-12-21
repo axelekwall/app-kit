@@ -210,11 +210,33 @@ describe("the schema comparison", () => {
 describe("adoptBaseline", () => {
   test("records the baseline and drops Drizzle's journal", () => {
     const file = fileWith(HISTORY)
-    expect(adoptBaseline(file, BASELINE)).toEqual({ kind: "adopted", baseline: BASELINE.name })
+    expect(adoptBaseline(file, BASELINE)).toEqual({
+      kind: "adopted",
+      baseline: BASELINE.name,
+      // Kit 0.x wrote NOT NULL on a text key, and 1.0 leaves it off.
+      keyDifferences: [
+        "item.id is NOT NULL in the file and can hold NULL in the baseline",
+        "list.id is NOT NULL in the file and can hold NULL in the baseline",
+      ],
+    })
     expect(file.prepare("SELECT name FROM d1_migrations").all()).toEqual([{ name: BASELINE.name }])
     expect(
       file.prepare("SELECT 1 FROM sqlite_master WHERE name = '__drizzle_migrations'").get(),
     ).toBe(undefined)
+  })
+
+  test("reports a key that can hold NULL in the file only", () => {
+    const baseline = {
+      name: BASELINE.name,
+      sql: "CREATE TABLE note (id text PRIMARY KEY NOT NULL, body text)",
+    }
+    expect(
+      adoptBaseline(fileWith("CREATE TABLE note (id text PRIMARY KEY, body text)"), baseline),
+    ).toMatchObject({
+      kind: "adopted",
+      keyDifferences: ["note.id can hold NULL in the file and is NOT NULL in the baseline"],
+    })
+    expect(adoptBaseline(fileWith(baseline.sql), baseline)).toMatchObject({ keyDifferences: [] })
   })
 
   test("leaves a different file as it was", () => {

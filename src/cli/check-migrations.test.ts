@@ -44,7 +44,7 @@ beforeEach(async () => {
   git("init", "-q", "-b", "main")
   git("config", "user.email", "test@example.com")
   git("config", "user.name", "Test")
-  await addMigration("20261201000000_init", "CREATE TABLE note (id text PRIMARY KEY);")
+  await addMigration("20261201000000_init", "CREATE TABLE note (id text PRIMARY KEY NOT NULL);")
   git("add", "-A")
   git("commit", "-q", "-m", "init")
 })
@@ -57,7 +57,10 @@ describe("app-kit check-migrations", () => {
   test("passes a folder that follows the standard, against its base", async () => {
     await addMigration("20261202000000_more", "ALTER TABLE note ADD body text;")
     const result = checkMigrations("--base", "main")
-    expect(result.stdout).toBe("2 migration(s) in migrations pass the check.\n")
+    expect(result.stdout).toBe(
+      "History held to main.\n2 migration(s) in migrations pass the check.\n",
+    )
+    expect(result.stderr).toBe("")
     expect(result.code).toBe(0)
   })
 
@@ -193,6 +196,100 @@ describe("app-kit check-migrations", () => {
   })
 })
 
+describe("app-kit check-migrations without --base", () => {
+  /** What a fetch leaves: origin/main at this commit. */
+  const fetched = () => git("update-ref", "refs/remotes/origin/main", "HEAD")
+  const head = () =>
+    execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).slice(0, 12)
+
+  test("holds the history to the merge-base with origin/main", async () => {
+    fetched()
+    const base = head()
+    // origin/main moves on with a migration this branch does not have.
+    await addMigration("20261205000000_theirs", "CREATE TABLE theirs (id integer PRIMARY KEY);")
+    git("add", "-A")
+    git("commit", "-q", "-m", "theirs")
+    fetched()
+    git("switch", "-q", "-c", "branch", base)
+    // A tag of the same name is not the remote's branch.
+    git("tag", "origin/main", "HEAD")
+
+    await addMigration("20261202000000_mine", "ALTER TABLE note ADD body text;")
+    const passed = checkMigrations()
+    expect(passed.stdout).toBe(
+      `History held to ${base}, the merge-base with origin/main.\n2 migration(s) in migrations pass the check.\n`,
+    )
+    expect(passed.code).toBe(0)
+
+    await addMigration("20261201000000_init", "CREATE TABLE note (id integer PRIMARY KEY);")
+    const edited = checkMigrations()
+    expect(edited.stderr).toContain(
+      "20261201000000_init/migration.sql is on the base and changed here",
+    )
+    expect(edited.stdout).toBe(`History held to ${base}, the merge-base with origin/main.\n`)
+    expect(edited.code).toBe(1)
+  })
+
+  test("allows the squash with --squash, or with worker.yml's variable", async () => {
+    fetched()
+    await rm(join(app, "migrations/20261201000000_init"), { recursive: true })
+    await addMigration("20261203000000_baseline", "CREATE TABLE note (id integer PRIMARY KEY);")
+    expect(checkMigrations().code).toBe(1)
+    expect(checkMigrations("--squash").code).toBe(0)
+    const child = spawnSync(process.execPath, [MAIN, "check-migrations"], {
+      cwd: app,
+      encoding: "utf8",
+      env: { ...withoutBase(process.env), APP_KIT_MIGRATIONS_SQUASH: "1" },
+    })
+    expect(child.status).toBe(0)
+  })
+
+  test("says why the history is not checked, and checks the rest", async () => {
+    const none = checkMigrations()
+    expect(none.stdout).toContain("History not checked: there is no origin/main here.\n")
+    expect(none.code).toBe(0)
+    const squash = checkMigrations("--squash")
+    expect(squash.stderr).toContain("--squash needs a base")
+    expect(squash.code).toBe(1)
+
+    fetched()
+    git("switch", "-q", "--orphan", "unrelated")
+    git("commit", "-q", "--allow-empty", "-m", "unrelated")
+    await addMigration("20261201000000_init", "CREATE TABLE note (id integer PRIMARY KEY);")
+    const unrelated = checkMigrations()
+    expect(unrelated.stdout).toContain("HEAD and origin/main share no commit here")
+    expect(unrelated.code).toBe(0)
+
+    const outside = await mkdtemp(join(tmpdir(), "app-kit-outside-"))
+    try {
+      await mkdir(join(outside, "20261201000000_init"))
+      await writeFile(
+        join(outside, "20261201000000_init/migration.sql"),
+        "CREATE TABLE x (id integer PRIMARY KEY);",
+      )
+      const elsewhere = checkMigrations("--dir", outside)
+      expect(elsewhere.stdout).toContain("the folder is outside this git repository")
+      expect(elsewhere.code).toBe(0)
+      app = outside
+      const plain = checkMigrations("--dir", ".")
+      expect(plain.stdout).toContain("this is not a git repository")
+      expect(plain.code).toBe(0)
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
+  test("warns about a key that can hold NULL, and passes", async () => {
+    await addMigration("20261202000000_tag", "CREATE TABLE tag (id text PRIMARY KEY);")
+    const result = checkMigrations()
+    expect(result.stderr).toContain("1 warning(s) in migrations:")
+    expect(result.stderr).toMatch(
+      /20261202000000_tag\/migration\.sql: tag\.id .*can hold NULL.*\[nullable-primary-key\]/,
+    )
+    expect(result.code).toBe(0)
+  })
+})
+
 describe("parseCheckMigrations", () => {
   test("reads the options, with the folder defaulting to migrations", () => {
     expect(parseCheckMigrations([])).toEqual({ dir: "migrations", squash: false })
@@ -217,15 +314,14 @@ describe("parseCheckMigrations", () => {
       base: "main",
       squash: false,
     })
-    expect(parseCheckMigrations([], { APP_KIT_MIGRATIONS_SQUASH: "1" })).toEqual({
-      dir: "migrations",
-      squash: false,
-    })
+    // The variable alone allows the squash against the default base.
+    expect(
+      parseCheckMigrations([], { APP_KIT_MIGRATIONS_BASE: "", APP_KIT_MIGRATIONS_SQUASH: "1" }),
+    ).toEqual({ dir: "migrations", squash: true })
   })
 
   test("names what is wrong", () => {
     expect(parseCheckMigrations(["--base"])).toBe("--base needs a value")
-    expect(parseCheckMigrations(["--squash"])).toBe("--squash needs --base")
     expect(parseCheckMigrations(["--force"])).toBe("unknown argument --force")
   })
 })

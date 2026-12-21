@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test"
 
 import type { Migration } from "./migrations.ts"
-import { replayMigrations, SuppliedRowsError } from "./replay.ts"
+import { checkPrimaryKeys, replayMigrations, SuppliedRowsError } from "./replay.ts"
 
 const BREAK = "\n--> statement-breakpoint\n"
 const migration = (name: string, ...statements: string[]): Migration => ({
@@ -123,7 +123,7 @@ describe("replayMigrations", () => {
   test("reports a table whose CHECK refuses the generated row, until a row is supplied", () => {
     const init = migration(
       "20260101000000_init",
-      "CREATE TABLE `list` (`id` text PRIMARY KEY, `kind` text NOT NULL CHECK (`kind` IN ('plain', 'fancy')));",
+      "CREATE TABLE `list` (`id` text PRIMARY KEY, `kind` text NOT NULL CHECK (`kind` GLOB 'pl*'));",
       "CREATE TABLE `item` (`id` text PRIMARY KEY, `list_id` text NOT NULL REFERENCES `list`(`id`) ON DELETE CASCADE);",
     )
     const rebuild = migration(
@@ -140,6 +140,43 @@ describe("replayMigrations", () => {
     expect(
       replayMigrations([init, rebuild], { rows: "INSERT INTO main.`list` VALUES ('l', 'plain');" }),
     ).toEqual([expect.objectContaining({ message: "deletes 1 of 1 rows from item" })])
+  })
+
+  test("seeds a table whose CHECKs list the values a column takes", () => {
+    const init = migration(
+      "20260101000000_init",
+      `CREATE TABLE \`list\` (
+        \`id\` text PRIMARY KEY,
+        \`kind\` text NOT NULL,
+        \`level\` integer NOT NULL CHECK (\`level\` in (-10, 20)),
+        \`owner\` text NOT NULL CHECK (owner IN ('it''s me')),
+        CONSTRAINT "list_kind" CHECK("list"."kind" IN ('plain', 'fancy'))
+      );`,
+      "CREATE TABLE `item` (`id` text PRIMARY KEY, `list_id` text NOT NULL REFERENCES `list`(`id`) ON DELETE CASCADE);",
+    )
+    const rebuild = kitRebuildOf(
+      "list",
+      "`id` text PRIMARY KEY, `kind` text NOT NULL, `level` integer NOT NULL, `owner` text NOT NULL",
+      "`id`, `kind`, `level`, `owner`",
+    )
+    // The rows are there, so the rebuild's cascade is found.
+    expect(replayMigrations([init, rebuild]).map((problem) => problem.message)).toEqual([
+      "deletes 1 of 1 rows from item",
+    ])
+  })
+
+  test.each([
+    ["excludes the listed values", "`kind` NOT IN ('plain') AND `kind` GLOB 'pl*'"],
+    ["lists expressions", "`kind` IN ('pl' || 'ain')"],
+  ])("reports a table whose CHECK %s", (_, check) => {
+    const init = migration(
+      "20260101000000_init",
+      `CREATE TABLE \`list\` (\`id\` text PRIMARY KEY, \`kind\` text NOT NULL CHECK (${check}));`,
+    )
+    const next = migration("20260102000000_next", "CREATE TABLE `other` (`id` text PRIMARY KEY);")
+    expect(replayMigrations([init, next])).toEqual([
+      expect.objectContaining({ rule: "untestable" }),
+    ])
   })
 
   test("refuses supplied rows that are not inserts", () => {
@@ -247,5 +284,54 @@ describe("replayMigrations", () => {
       "20260102000000_rebuild/migration.sql",
       "20260103000000_broken/migration.sql",
     ])
+  })
+})
+
+describe("checkPrimaryKeys", () => {
+  const keys = (...migrations: Migration[]) =>
+    checkPrimaryKeys(migrations).map(
+      ({ migration: name, message }) => `${name?.split("/")[0]}: ${message.split(" ")[0]}`,
+    )
+
+  test("names the text and blob keys that can hold NULL, under the migration that left them so", () => {
+    expect(
+      keys(
+        migration(
+          "20260101000000_init",
+          "CREATE TABLE `a` (`id` text PRIMARY KEY);",
+          "CREATE TABLE `b` (`id` blob PRIMARY KEY NOT NULL);",
+          "CREATE TABLE `pair` (`x` text NOT NULL, `y` text, PRIMARY KEY (`x`, `y`));",
+        ),
+        // A rebuild by Drizzle Kit 1.0 drops the NOT NULL again.
+        kitRebuildOf("b", "`id` blob PRIMARY KEY", "`id`"),
+      ),
+    ).toEqual([
+      "20260101000000_init: a.id",
+      "20260101000000_init: pair.y",
+      "20260102000000_rebuild: b.id",
+    ])
+  })
+
+  test("passes keys SQLite keeps NULL out of", () => {
+    expect(
+      keys(
+        migration(
+          "20260101000000_init",
+          "CREATE TABLE `rowid` (`id` integer PRIMARY KEY);",
+          "CREATE TABLE `text` (`id` text PRIMARY KEY NOT NULL);",
+          "CREATE TABLE `strict` (`id` text PRIMARY KEY) STRICT;",
+          "CREATE TABLE `without` (`id` text PRIMARY KEY) WITHOUT ROWID;",
+        ),
+      ),
+    ).toEqual([])
+  })
+
+  test("is satisfied by a later rebuild with NOT NULL", () => {
+    expect(
+      keys(
+        migration("20260101000000_init", "CREATE TABLE `a` (`id` text PRIMARY KEY);"),
+        kitRebuildOf("a", "`id` text PRIMARY KEY NOT NULL", "`id`"),
+      ),
+    ).toEqual([])
   })
 })

@@ -282,11 +282,13 @@ describe("the built package in an app", () => {
     await mkdir(join(app, "migrations/20261201000000_init"), { recursive: true })
     await write(
       "migrations/20261201000000_init/migration.sql",
-      "CREATE TABLE t (id text PRIMARY KEY);\n",
+      "CREATE TABLE t (id text PRIMARY KEY NOT NULL);\n",
     )
     try {
       const passed = appKit("check-migrations")
-      expect(passed.output).toBe("1 migration(s) in migrations pass the check.\n")
+      expect(passed.output).toBe(
+        "History not checked: this is not a git repository.\n1 migration(s) in migrations pass the check.\n",
+      )
       expect(passed.code).toBe(0)
       await write("migrations/20261201000000_init/migration.sql", "PRAGMA foreign_keys=OFF;\n")
       const failed = appKit("check-migrations")

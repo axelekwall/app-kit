@@ -2,8 +2,9 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 
 import { compareMigrationNames } from "../migrations.ts"
 import { splitStatements, type MigrationProblem, type Statement } from "../rules.ts"
-import { identifierName, type Token } from "../sql.ts"
+import { identifierName, tokenize, type Token } from "../sql.ts"
 import { foreignKeyViolations, type Migration } from "./migrations.ts"
+import { nullableKeyColumns, splitTopLevel } from "./schema.ts"
 
 export interface ReplayOptions {
   /**
@@ -52,6 +53,48 @@ export function replayMigrations(
       if (result.failed) break
     }
     return problems
+  } finally {
+    file.close()
+  }
+}
+
+/**
+ * The primary keys that can hold NULL once every migration is applied, each
+ * under the migration that left it so. Drizzle Kit 1.0 writes `.notNull()` on
+ * a text key without `NOT NULL`, and SQLite then accepts any number of NULL
+ * keys. A caller reports these as warnings: every history Kit 1.0 wrote has
+ * them, and an applied migration cannot be edited. Empty when a migration
+ * fails, which `replayMigrations` reports.
+ */
+export function checkPrimaryKeys(migrations: readonly Migration[]): MigrationProblem[] {
+  // Foreign keys off: only the schema matters, and a migration's own rows must not stop it.
+  const file = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false })
+  let nullable = new Map<string, MigrationProblem>()
+  try {
+    for (const migration of migrations.toSorted((a, b) => compareMigrationNames(a.name, b.name))) {
+      for (const statement of splitStatements(migration.sql)) {
+        if (TRANSACTION.has(statement.tokens[0]?.text.toUpperCase() ?? "")) continue
+        file.exec(statement.text)
+      }
+      const before = nullable
+      nullable = new Map(
+        [...nullableKeyColumns(file)].map(([key, { table, column }]) => [
+          key,
+          before.get(key) ?? {
+            rule: "nullable-primary-key",
+            migration: migration.name,
+            message: `${table}.${column} is in a primary key and can hold NULL; add NOT NULL to its column in the SQL while the migration is not applied yet, or in the table's next rebuild`,
+          },
+        ]),
+      )
+    }
+    return [...nullable.values()].toSorted(
+      (a, b) =>
+        compareMigrationNames(a.migration ?? "", b.migration ?? "") ||
+        a.message.localeCompare(b.message),
+    )
+  } catch {
+    return []
   } finally {
     file.close()
   }
@@ -331,10 +374,19 @@ function insertRow(
   )
   for (const key of keys) for (const from of key.from) required.add(from)
   // Every column first, so CHECKs and indexes on optional ones are exercised; then only what must be set.
+  // The values a CHECK lists come last, so they change nothing for a table that takes a generated row.
+  const listed = listedValues(file, table)
+  const attempts = [
+    ...INTEGERS.map((integer) => ({ integer, listed: new Map<string, SQLInputValue>() })),
+    ...(listed.size > 0 ? INTEGERS.map((integer) => ({ integer, listed })) : []),
+  ]
   let last = ""
-  for (const integer of INTEGERS) {
+  for (const { integer, listed: allowed } of attempts) {
     const values = new Map<string, SQLInputValue>()
-    for (const column of columns) values.set(String(column.name), valueFor(table, column, integer))
+    for (const column of columns) {
+      const name = String(column.name)
+      values.set(name, allowed.get(name.toLowerCase()) ?? valueFor(table, column, integer))
+    }
     for (const key of keys) {
       const references =
         key.parent === table
@@ -378,6 +430,44 @@ function valueFor(table: string, column: Record<string, unknown>, integer: numbe
   if (/REAL|FLOA|DOUB/.test(type)) return integer + 0.5
   if (type === "") return `${table}.${String(column.name)}`
   return integer
+}
+
+/**
+ * For each column with a `CHECK (column IN (…))` over plain literals, the first
+ * of them, by the column's lower-case name. Only a candidate for the generated
+ * row: the insert itself says whether the table takes it, so a list found
+ * inside a longer expression does no harm.
+ */
+function listedValues(file: DatabaseSync, table: string): Map<string, SQLInputValue> {
+  const values = new Map<string, SQLInputValue>()
+  const sql = file
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(table)?.sql
+  const tokens = tokenize(typeof sql === "string" ? sql : "")
+  for (const [index, token] of tokens.entries()) {
+    const column = tokens[index - 1]
+    if (token.kind !== "word" || token.text.toUpperCase() !== "IN") continue
+    if (tokens[index + 1]?.text !== "(" || column === undefined) continue
+    if (column.kind !== "word" && column.kind !== "quoted") continue
+    const name = identifierName(column).toLowerCase()
+    for (const item of splitTopLevel(tokens, index + 1)) {
+      const value = literalOf(item)
+      if (value === undefined || values.has(name)) continue
+      values.set(name, value)
+    }
+  }
+  return values
+}
+
+/** The value of a string or number literal, signed or not; undefined for anything else. */
+function literalOf(item: readonly Token[]): SQLInputValue | undefined {
+  const signed = item[0]?.text === "-" || item[0]?.text === "+"
+  const literal = item[signed ? 1 : 0]
+  if (literal === undefined || item.length !== (signed ? 2 : 1)) return undefined
+  if (literal.kind === "string" && !signed) return literal.text.slice(1, -1).replaceAll("''", "'")
+  if (literal.kind !== "number") return undefined
+  const sign = item[0]?.text === "-" ? -1 : 1
+  return sign * Number(literal.text)
 }
 
 interface ForeignKey {

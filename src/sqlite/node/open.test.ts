@@ -60,6 +60,7 @@ describe("a fresh file", () => {
     expect(opened.applied).toEqual([NOTE.name, NOTE_INDEX.name])
     expect(opened.backup).toBeNull()
     expect(opened.adopted).toBeNull()
+    expect(opened.warnings).toEqual([])
     expect(query("SELECT name FROM d1_migrations ORDER BY id").map((row) => row.name)).toEqual([
       NOTE.name,
       NOTE_INDEX.name,
@@ -309,6 +310,9 @@ describe("a file built by the migrations before a squash", () => {
     run(OLD_HISTORY)
     const opened = openAndClose([NOTE_INDEX, NOTE_BASELINE], { now: () => at(7) })
     expect(opened.adopted).toBe(NOTE_BASELINE.name)
+    expect(opened.warnings).toEqual([
+      "note.id is NOT NULL in the file and can hold NULL in the baseline",
+    ])
     expect(opened.applied).toEqual([NOTE_INDEX.name])
     expect(opened.backup).toBe(join(directory, `app.before-20260101000001_note-${at(7)}.sqlite`))
     expect(query("SELECT name FROM d1_migrations ORDER BY id").map((row) => row.name)).toEqual([

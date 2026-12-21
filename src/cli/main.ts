@@ -6,7 +6,8 @@
  *   app-kit check    report what sync would change, and exit 1 if anything would
  *   app-kit check-migrations [--dir <folder>] [--base <ref>] [--squash] [--rows <file>]
  *                    check the migrations folder against the migration standard,
- *                    and exit 1 on any problem
+ *                    and exit 1 on any problem; the history is held to --base, or
+ *                    to the merge-base with origin/main
  *   app-kit d1-data push <file> <database-id>
  *   app-kit d1-data pull <database-id> <file>
  *                    move an app's rows between a standalone file and an empty
@@ -64,7 +65,13 @@ if (command === "check-migrations") {
     process.exit(2)
   }
   try {
-    const { migrations, problems } = checkMigrations(process.cwd(), options)
+    const { migrations, problems, warnings, history } = checkMigrations(process.cwd(), options)
+    console.log(history)
+    if (warnings.length > 0) {
+      console.error(
+        `${warnings.length} warning(s) in ${options.dir}:\n${describeProblems(warnings)}`,
+      )
+    }
     if (problems.length > 0) {
       console.error(
         `${problems.length} problem(s) in ${options.dir}:\n${describeProblems(problems)}`,
