@@ -633,7 +633,7 @@ Inside D19, for `/sqlite/d1`, `/sqlite/testing` and app-kit's own tests:
 ## D25 — The open lifecycle and baseline adoption
 
 **Date:** 2026-12-02 · **Status:** accepted-by-default · Amended by D39: the
-`locked` refusal, `synchronous`, `mode=rw`
+`locked` refusal, `synchronous`, `mode=rw`, when a retry reuses a copy
 
 Inside D19 and D20, for `openDatabase` and `adoptBaseline` in `/sqlite/node`:
 

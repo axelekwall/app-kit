@@ -54,6 +54,9 @@ besides bumping the version and running the install and `kit:sync`.
   `full` with `journalMode: "delete"`, and `normal` with WAL, as before.
 - **`openDatabase` no longer creates a file that went away while it was opened** (#47, D39): it
   refuses it as `absent`.
+- **A retry copies the file again when it changed** (D39): `openDatabase` reused the pre-migration
+  copy of an earlier attempt, without what was written since. It now keeps the earlier copy only
+  when the file still holds the same.
 - **A `locked` refusal** (#47, D39) from `openDatabase` when another connection keeps the file
   from being read or switched to the journal mode, with the next step in `describeRefusal`.
 - **A batch that only reads no longer takes the write lock** on Node (#47, D39).
