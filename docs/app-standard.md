@@ -110,9 +110,10 @@ layout, in one pull request:
 
 1. Release the last version on the old migrations, and run it against every database. A file is
    adopted only when it holds the baseline's schema, so one that missed a migration is refused.
-2. Move `drizzle-orm` and `drizzle-kit` to 1.0. In `drizzle.config.ts`, point `schema` at one
-   index file that exports every table (`"./src/db/index.ts"`). A glob over a folder with an
-   `index.ts` reads each table twice, and Kit 1.0.0-rc.6 stops with "table name is a duplicate".
+2. Move `drizzle-orm` to app-kit's peer version, and `drizzle-kit` to the same one. In
+   `drizzle.config.ts`, point `schema` at one index file that exports every table
+   (`"./src/db/index.ts"`). A glob over a folder with an `index.ts` reads each table twice, and
+   Kit 1.0.0-rc.6 stops with "table name is a duplicate".
 3. Delete everything in the migrations folder: the `*.sql` files and `meta/`.
 4. Run `drizzle-kit generate --name baseline`, which writes
    `migrations/<timestamp>_baseline/migration.sql` and its `snapshot.json`.
@@ -121,11 +122,18 @@ layout, in one pull request:
    adopting a file whose old keys lack it succeeds, with a warning.
 6. Run `APP_KIT_MIGRATIONS_SQUASH=1 vp run verify`. Put the label `squash-migrations` on the pull
    request before the push that CI should pass: adding the label starts no run.
-7. Standalone: `openDatabase` adopts each existing file at its next start, after a copy. D1: create
-   the database, deploy, which applies the baseline, and move the rows with
-   `app-kit d1-data push`, which checks every table's count. It refuses a D1 database that has
-   rows, so delete those the baseline inserted first, and a file with `INSERT` triggers: drop them
-   in a migration before the move and create them again after it.
+7. Standalone: `openDatabase` adopts each existing file at its next start, after a copy.
+
+An app that moves to D1 goes on from there, with writes stopped until the last step:
+
+1. With `INSERT` triggers in the schema, drop them in a migration of its own, after the squash,
+   and start the app once so that the file has it. On D1 they would run for every imported row,
+   and `d1-data push` only checks the file's.
+2. Stop the standalone app. Create the D1 database and deploy the Worker, which applies the
+   migrations, where no traffic reaches it yet.
+3. Delete the rows the baseline inserted on D1: `d1-data push` refuses a database with rows.
+4. Run `app-kit d1-data push <file> <database-id>`, which checks every table's count.
+5. Create the triggers again in the next migration, and send the traffic to the Worker.
 
 ## Auth
 

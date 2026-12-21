@@ -81,7 +81,7 @@ besides bumping the version and running the install and `kit:sync`.
   uses `.ts` extensions and `with { type: "json" }` in files Node runs directly. The README's
   "Adopting the kit" says how.
 - **After changing `ci` in `app-kit.json`**, `"deploy": true` included, run `vp run kit:sync`:
-  the workflow holds the values, and nothing deploys until it is rewritten.
+  the workflow holds the values, and the old ones apply until it is rewritten.
 - **`check-migrations` prints a warning for each primary key that can hold NULL.** Nothing has
   to change. To clear one, write `NOT NULL` on the key in a migration that is not applied yet,
   or in the table's next rebuild; never edit an applied migration.

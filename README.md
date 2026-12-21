@@ -126,7 +126,8 @@ other projects):
    `{ "DATABASE_ID": "${{ vars.DATABASE_ID }}" }`. Remove or rename the app's previous CI
    workflow before syncing: sync refuses to overwrite a workflow it did not write at its own
    path, and one at another path would run beside it. Run `vp run kit:sync` after every change to
-   `ci`: the values are written into the workflow, so `"deploy": true` deploys nothing until then.
+   `ci`: the workflow holds the values, so `"deploy": true` deploys nothing, and `false` goes on
+   deploying, until then.
    A branch protection rule that requires an old check name needs the owner to change it, and a
    path-filtered workflow cannot be a required check.
 5. `fmt` and `lint` from `@axelekwall/app-kit/vite-plus` in `vite.config.ts`, and `"extends":
