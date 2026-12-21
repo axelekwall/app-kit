@@ -75,11 +75,10 @@ besides bumping the version and running the install and `kit:sync`.
   `APP_KIT_MIGRATIONS_SQUASH=1 vp run verify`; the pull request still needs its label. On a
   branch stacked above a squash, name the branch below instead:
   `APP_KIT_MIGRATIONS_BASE=<branch> vp run verify`.
-- **An app still moving onto the `tsconfig` base**, which 0.2.0 introduced without saying so,
-  changes code for `exactOptionalPropertyTypes`, `erasableSyntaxOnly` (no parameter properties)
-  and `verbatimModuleSyntax`, sets its own `lib` in a Worker, since the base's has the DOM, and
-  uses `.ts` extensions and `with { type: "json" }` in files Node runs directly. The README's
-  "Adopting the kit" says how.
+- **An app still moving onto the `tsconfig` base** changes code for `exactOptionalPropertyTypes`,
+  `erasableSyntaxOnly` (no parameter properties) and `verbatimModuleSyntax`, sets its own `lib`
+  in a Worker, since the base's has the DOM, and uses `.ts` extensions and `with { type: "json"
+  }` in files Node runs directly. The README's "Adopting the kit" says how.
 - **After changing `ci` in `app-kit.json`**, `"deploy": true` included, run `vp run kit:sync`:
   the workflow holds the values, and the old ones apply until it is rewritten.
 - **`check-migrations` prints a warning for each primary key that can hold NULL.** Nothing has

@@ -105,8 +105,10 @@ Until it lands, these points from it are settled:
 
 ### Squashing into a baseline
 
-From a history of Drizzle Kit 0.x's flat files, or any older one, to one baseline in Kit 1.0's
-layout, in one pull request:
+From a history of Drizzle Kit 0.x's flat files to one baseline in Kit 1.0's layout, in one pull
+request. It is for databases that Drizzle's own migrator tracked. One that already has a
+`d1_migrations` table, on either target, cannot be squashed this way: a file is refused as
+`newer-schema`, and on D1 the baseline would run against the existing tables.
 
 1. Release the last version on the old migrations, and run it against every database. A file is
    adopted only when it holds the baseline's schema, so one that missed a migration is refused.
@@ -132,8 +134,12 @@ An app that moves to D1 goes on from there, with writes stopped until the last s
 2. Stop the standalone app. Create the D1 database and deploy the Worker, which applies the
    migrations, where no traffic reaches it yet.
 3. Delete the rows the baseline inserted on D1: `d1-data push` refuses a database with rows.
-4. Run `app-kit d1-data push <file> <database-id>`, which checks every table's count.
-5. Create the triggers again in the next migration, and send the traffic to the Worker.
+4. Run `app-kit d1-data push <file> <database-id>`, with `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID` set. It checks the count of every table it moves. **It does not move
+   virtual tables**, such as an FTS5 index, and says nothing about them.
+5. In the next migration, fill each virtual table from the ordinary ones, then create the triggers
+   again. Text stored only in a virtual table has to be copied to an ordinary one before the push.
+   Query a filled table on D1, then send the traffic to the Worker.
 
 ## Auth
 
@@ -338,21 +344,20 @@ repository root (D16).
 - **A Worker's entry module exports only its handler, functions and classes** (Durable Objects,
   Workflows). workerd reads every named export as an entry point and does not start when one is
   a string, a number, `null` or `undefined`. Keep constants in another module. A test that
-  imports the handler and calls it passes all the same, so start the app once
-  (`vp run dev`) after adding an export to the entry.
+  imports the handler passes all the same, and so do `vp run dev` and the deploy's dry run.
+  After adding an export to the entry, run `vp run build`, then `vp preview`, and request a page:
+  preview fails to start with "Incorrect type for map entry".
 - **A request built in a test has no `Host` header:** `new Request(url)` does not set one in
   workerd, and the Host check answers 403. Set `host` in its headers, or build it with
   `authRequest` from `@axelekwall/app-kit/testing`.
 - **Test values for secrets:** `@cloudflare/vitest-plugin` warns "Missing required secrets" on
-  every run for a secret the Worker declares and the test environment lacks. It looks in
-  `.dev.vars`, `.env` and the process's environment; a string under `miniflare.bindings` does not
-  stop the warning. Set a test value in `vite.config.ts`, for tests only, so that it needs no
-  file and never reaches the dev server:
+  every run for a secret the Worker declares and the tests do not set. Set it in the plugin's
+  options, where it wins over a developer's `.dev.vars` and never reaches the dev server:
 
   ```ts
-  export default defineConfig(({ mode }) => {
-    if (mode === "test") process.env.MASTER_KEY = "a-test-key-of-at-least-32-characters"
-    …
+  cloudflareTest({
+    config: true,
+    miniflare: { bindings: { MASTER_KEY: "a-test-key-of-at-least-32-characters" } },
   })
   ```
 - **Drizzle Kit in a worktree inside the repository** fails with "File
