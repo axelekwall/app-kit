@@ -38,14 +38,25 @@ export interface AccessPageProps {
   readonly scopes: readonly { readonly name: string; readonly rules: string }[]
   readonly keys: readonly KeyRow[]
   readonly sessions: readonly SessionRow[]
+  /** The keys and sessions from an earlier master key, which "Delete inactive" deletes. */
+  readonly inactive: { readonly keys: number; readonly sessions: number }
   /** The session viewing the page, so it can be marked. */
   readonly currentSessionId: string | null
   readonly created?: NewKeyShown
   readonly problem?: string
 }
 
+/** "2 keys and 1 session were", "1 key was": what an earlier master key left. */
+function inactiveText({ keys, sessions }: AccessPageProps["inactive"]): string {
+  const parts = [
+    ...(keys > 0 ? [`${keys} ${keys === 1 ? "key" : "keys"}`] : []),
+    ...(sessions > 0 ? [`${sessions} ${sessions === 1 ? "session" : "sessions"}`] : []),
+  ]
+  return `${parts.join(" and ")} ${keys + sessions === 1 ? "was" : "were"}`
+}
+
 export function AccessPage(props: AccessPageProps): Rendered {
-  const inactive = props.keys.filter((key) => key.status === "inactive").length
+  const inactive = props.inactive.keys + props.inactive.sessions
   return (
     <Layout app={props.app} title="Access">
       <header>
@@ -152,9 +163,7 @@ export function AccessPage(props: AccessPageProps): Rendered {
           action="/access/inactive/delete"
           style="margin-top: 0.75rem"
         >
-          <p class="muted">
-            {inactive} {inactive === 1 ? "key was" : "keys were"} made under an earlier master key.
-          </p>
+          <p class="muted">{inactiveText(props.inactive)} made under an earlier master key.</p>
           <button class="danger" type="submit">
             Delete inactive
           </button>

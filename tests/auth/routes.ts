@@ -3,6 +3,7 @@
  * own pages would use them.
  */
 
+import { sql } from "drizzle-orm"
 import { describe, expect, test } from "vite-plus/test"
 
 import { AUTH_FORM_LIMIT } from "../../src/auth/config.ts"
@@ -218,6 +219,25 @@ export function routesTests(database: () => Promise<AppDatabase>): void {
 
       expect((await after.app.fetch(post("/access/inactive/delete", cookie))).status).toBe(303)
       expect(await after.store.listKeys()).toEqual([])
+    })
+
+    test("offers to delete sessions from an earlier master key when no such keys remain", async () => {
+      const db = await database()
+      const before = await setup()
+      await signIn(before.app, MASTER)
+      const rotated = "a-different-master-key-0123456789abcdef"
+      const after = await authTestApp(db, { master: rotated })
+      const { cookie } = await signIn(after.app, rotated)
+
+      const page = await (await after.app.fetch(request("/access", { cookie }))).text()
+      expect(page).toContain("1 session was made under an earlier master key.")
+      expect(page).toContain("Delete inactive")
+
+      expect((await after.app.fetch(post("/access/inactive/delete", cookie))).status).toBe(303)
+      const rows = await db.all<{ count: number }>(sql`SELECT count(*) AS count FROM sessions`)
+      expect(rows[0]?.count).toBe(1)
+      const emptied = await (await after.app.fetch(request("/access", { cookie }))).text()
+      expect(emptied).not.toContain("Delete inactive")
     })
   })
 }

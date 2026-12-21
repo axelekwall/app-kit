@@ -11,7 +11,7 @@ import type { Env, Hono, MiddlewareHandler } from "hono"
 
 import { bodyLimitOf, errorBody } from "../server/middleware.ts"
 import type { AppDatabase } from "../sqlite/database.ts"
-import { AUTH_FORM_LIMIT } from "./config.ts"
+import { AUTH_FORM_LIMIT, checkMasterKey } from "./config.ts"
 import { deriveAuthKeys, keyPrefixOf } from "./crypto.ts"
 import { authMiddleware, type AuthEnv } from "./middleware.ts"
 import { authRoutes } from "./routes.tsx"
@@ -21,7 +21,10 @@ import { type AuthStore, createAuthStore, type NewKey } from "./store.ts"
 export interface AuthOptions<S extends string = never> {
   /** The database holding the auth tables (`migrations/auth/`). */
   readonly db: AppDatabase
-  /** `MASTER_KEY`, at least 32 characters; `readAuthConfig` checks it. */
+  /**
+   * `MASTER_KEY`: at least 32 characters, one line, and short enough for the
+   * sign-in form. `readAuthConfig` checks it, and so does `createAuth`.
+   */
   readonly masterKey: string
   /** `PUBLIC_URL`: the origin of sign-in links and of the CSRF check. */
   readonly publicUrl: URL
@@ -63,6 +66,10 @@ export interface Auth<S extends string = never> {
 export async function createAuth<S extends string = never>(
   options: AuthOptions<S>,
 ): Promise<Auth<S>> {
+  const masterKeyProblem = checkMasterKey(options.masterKey)
+  if (masterKeyProblem !== null) {
+    throw new RangeError(`${masterKeyProblem.variable}: ${masterKeyProblem.message}`)
+  }
   const keyPrefix = keyPrefixOf(options.app)
   const scopes = scopeSet(options.scopes, options.protect)
   const now = options.now ?? (() => new Date())
