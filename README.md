@@ -28,14 +28,14 @@ the package is [docs/plan.md](docs/plan.md).
 | `app-kit check-migrations` | Holds the migrations folder to the migration standard: its layout, what a migration may say, a replay with a row in every table, and the history against the base branch | In `verify`, held to the base branch in CI and to the merge-base with `origin/main` locally |
 | `app-kit d1-data push <file> <database-id>`, `pull <database-id> <file>` | Moves an app's rows between a standalone file and an empty D1 database through the D1 HTTP API, and checks every table's count | Once, when an app moves to or from D1 |
 | `app-kit check-foreign-keys <database-id>` | `PRAGMA foreign_key_check` on a D1 database through `cf`, failing on any broken reference | In `migrate:check`, after `migrate:remote` in CI |
-| `@axelekwall/app-kit/sqlite` | The database contract: `AppDatabase`, `constraintViolationOf`, the revision guard, chunking, the migration order | `import`, with `drizzle-orm` as the app's own dependency |
+| `@axelekwall/app-kit/sqlite` | The database contract: `AppDatabase`, `constraintViolationOf`, the revision guard, chunking, `D1_LIMITS`, the migration order | `import`, with `drizzle-orm` as the app's own dependency |
 | `@axelekwall/app-kit/sqlite/node` | The contract on `node:sqlite`: `nodeDatabase`, `readMigrations`, `applyMigrations` into `d1_migrations`, and `openDatabase`, the standalone build's open lifecycle with `adoptBaseline` | `import`, on Node only |
 | `@axelekwall/app-kit/sqlite/d1` | `d1Database`: Drizzle's D1 driver typed as the contract | `import`, in a Worker |
 | `@axelekwall/app-kit/sqlite/vitest` | `d1TestMigrations`: the migrations for the Cloudflare Vitest plugin's `applyD1Migrations`, read in Drizzle Kit's layout, refusing an empty list | In `vite.config.ts`, with `@cloudflare/vitest-plugin` |
 | `@axelekwall/app-kit/sqlite/testing` | `describeDatabaseContract`, the behaviour suite both targets pass | In an app's tests, on workerd and on Node |
 | `@axelekwall/app-kit/server` | The app contract's middleware: `hostCheck`, `frameAncestorsNone`, `bodyLimitOf`, and the order they go in | `import`, with `hono` as the app's own dependency |
 | `@axelekwall/app-kit/auth` | The auth module: `createAuth` and `useAuth` for keys, sessions, the app's own scopes and the sign-in and Access pages; `issueKey`, `revokeKey` and the `requireMaster()` guard; `readAuthConfig` for `AUTH` and `MASTER_KEY`. Its tables are `migrations/auth/`, which the app copies into its own migrations | `import`, with `hono` and `drizzle-orm` as the app's own dependencies |
-| `@axelekwall/app-kit/testing` | `temporaryDatabase`, a migrated file in a temporary directory; `authRequest`, `sessionCookieOf` and `errorCode` for tests behind `/auth` | In an app's Node tests |
+| `@axelekwall/app-kit/testing` | `temporaryDatabase`, a migrated file in a temporary directory, with D1's limits; `authRequest`, `sessionCookieOf` and `errorCode` for tests behind `/auth` | In an app's Node tests |
 | `/runtime` | Runtime entry points | Planned: [docs/plan.md](docs/plan.md#the-package) |
 
 `openDatabase` deletes files. After it migrates a file that holds data, it keeps the newest
@@ -44,6 +44,25 @@ only the names it writes, `<stem>.before-<migration folder>-<13-digit ms><ext>` 
 among the migrations it was given, so an app's own files beside the database are left alone.
 Copies taken before a migration the app no longer ships, such as those from before a squash,
 are never pruned: the owner deletes them.
+
+**Constraint errors.** Neither adapter translates a driver's error, so each `catch` that handles
+a constraint failure passes the error to `constraintViolationOf(error)`, which returns the
+violation's kind and target, or null for any other error. `isStaleRevision(violation, column)`
+then says whether it was the revision guard. Do not match on the message: Drizzle wraps a single
+statement's error ("Failed query: …", with the driver's error as its `cause`) and throws a
+batch's error as it is, so a test that matches the text passes for one and fails for the other.
+`constraintViolationOf` reads both.
+
+```ts
+try {
+  await db.batch([…])
+} catch (error) {
+  const violation = constraintViolationOf(error)
+  if (violation === null) throw error
+  if (isStaleRevision(violation, lists.revision)) return conflict()
+  …
+}
+```
 
 Code moves in once two apps run a copy of it. Domain code and small values such as `LocalDate`
 and `Money` stay in each app.

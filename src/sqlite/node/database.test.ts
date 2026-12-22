@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
 import { defineRelations, eq, sql } from "drizzle-orm"
@@ -164,6 +167,52 @@ describe("nodeDatabase", () => {
     await guarded(7, "stale")
     await guarded(1, "fresh")
     expect(await db.select({ id: items.id }).from(items)).toEqual([{ id: "fresh" }])
+  })
+
+  test("takes the write lock for a batch only when a statement may write", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "app-kit-batch-"))
+    const path = join(directory, "app.sqlite")
+    const writer = new DatabaseSync(path)
+    writer.exec(
+      "PRAGMA journal_mode = WAL; CREATE TABLE lists (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL); INSERT INTO lists VALUES ('a', 'A', 1)",
+    )
+    // Without a timeout, so a batch that wants the lock fails at once.
+    db = nodeDatabase(new DatabaseSync(path, { timeout: 0 }), { relations })
+    try {
+      writer.exec("BEGIN IMMEDIATE; UPDATE lists SET revision = 2")
+      const named = db.$with("named").as(db.select({ id: lists.id }).from(lists))
+      const [rows, viaCte] = await db.batch([
+        db.select({ revision: lists.revision }).from(lists),
+        db.with(named).select().from(named),
+      ])
+      expect(rows).toEqual([{ revision: 1 }])
+      expect(viaCte).toEqual([{ id: "a" }])
+      const long = "x".repeat(300)
+      for (const read of [
+        "WITH replace AS (SELECT 1 AS n) SELECT n FROM replace",
+        "WITH RECURSIVE a (n) AS NOT MATERIALIZED (SELECT 1), b AS (SELECT n FROM a) SELECT n FROM b",
+        `WITH ${long}delete AS (SELECT 1 AS n) SELECT n FROM ${long}delete`,
+      ]) {
+        const [cte] = await db.batch([db.all(sql.raw(read))])
+        expect(cte).toEqual([{ n: 1 }])
+      }
+
+      const reads = db.select({ id: lists.id }).from(lists)
+      for (const other of [
+        db.update(lists).set({ revision: 3 }),
+        db.with(named).delete(lists).where(eq(lists.id, "select")),
+        db.all(sql.raw(`WITH ${"x".repeat(252)}select AS (SELECT 1) DELETE FROM lists`)),
+        // Not classified, so it counts as a write.
+        db.all(sql`/* a comment */ SELECT 1`),
+        db.all(sql`PRAGMA user_version`),
+      ]) {
+        const problem = await db.batch([reads, other]).catch((error: unknown) => error)
+        expect(String(problem)).toContain("database is locked")
+      }
+    } finally {
+      writer.close()
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 
   test("has no transaction for callers", () => {

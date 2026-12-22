@@ -632,7 +632,8 @@ Inside D19, for `/sqlite/d1`, `/sqlite/testing` and app-kit's own tests:
 
 ## D25 — The open lifecycle and baseline adoption
 
-**Date:** 2026-12-02 · **Status:** accepted-by-default
+**Date:** 2026-12-02 · **Status:** accepted-by-default · Amended by D39: the
+`locked` refusal, `synchronous`, `mode=rw`, when a retry reuses a copy
 
 Inside D19 and D20, for `openDatabase` and `adoptBaseline` in `/sqlite/node`:
 
@@ -1095,3 +1096,44 @@ Issue #45, items 2 to 4 ([plan](plans/v0.4.0.md)).
   those keys, so `describeSchema` comparing it would refuse every file from before a squash onto
   a Kit 1.0 baseline. The adoption returns it instead: `keyDifferences` from `adoptBaseline`,
   `warnings` from `openDatabase`.
+
+## D39 — `/sqlite/node`: limits, `synchronous`, vanished and locked files, reading batches
+
+**Date:** 2026-12-22 · **Status:** accepted-by-default
+
+Issue #47 ([plan](plans/v0.4.0.md)). The option names and defaults are the issue's.
+
+- **`D1_LIMITS` holds the three limits the issue names**: `variableNumber`, `sqlLength` and
+  `length`, in `node:sqlite`'s names, with Cloudflare's decimal figures. D1 documents more that
+  SQLite could enforce (columns, terms in a compound `SELECT`, `LIKE` pattern length); each one
+  added later can fail an app's tests, so it is a change of its own.
+- **`openDatabase` sets the limits after the migrations.** They are the returned connection's.
+  A file that already holds a larger value must still open and migrate, and `check-migrations`
+  holds the migrations to D1's statement size.
+- **`temporaryDatabase` opts out with `limits: {}`**, rather than with a second flag.
+- **`synchronous` leaves out `off`**, which can corrupt a file on power loss. WAL keeps `normal`.
+- **A file that must exist is opened with `mode=rw` in a `file:` URL**, which the pinned Node's
+  `node:sqlite` accepts. That closes the gap between the check and the open, where checking
+  again would only narrow it. It covers the inspection, the copy, and the writing connection of
+  a caller with `create: false`. With `create: true`, a file that goes away after the inspection
+  is still created, as the caller asked.
+- **A file that went away is refused as `absent`**, with either `create`, when the inspection
+  finds it gone: something else is moving the database, and an empty one in its place would hide
+  it. `beforeInspecting` is the seam the test uses, beside `beforeMigrating`.
+- **`locked` covers every `SQLITE_BUSY` before the migrations start**, not only the journal
+  switch: a file locked during the inspection was reported as `unreadable`, which sends the
+  reader to the wrong setting. Once migrations run, the error is thrown as before, since some of
+  them may be in. The refusal says no migration was applied rather than that nothing changed: a
+  file adopted just before the switch keeps its `d1_migrations` row, and the next open goes on
+  from there.
+- **A retry reuses an earlier copy only when the file still holds the same.** `locked` asks for
+  another open, and what was written in between was missing from the reused copy (D25). The new
+  copy is taken and compared with the earlier one byte by byte, and dropped when they are equal, so
+  a crash loop still leaves one. Deleting the copy on a refusal was rejected: another process
+  opening the file may have reported it as its own.
+- **A file system that cannot do WAL is not `locked`.** SQLite then answers with another mode
+  and no error, and closing other connections would not help, so that still throws.
+- **A batch only reads when every statement starts with `SELECT`**, or with a `WITH` clause that
+  leads to one. Anything else, a `PRAGMA` or a leading comment included, takes the write lock as
+  before. A `SELECT` that did write, through a function an app registers, would take the lock at
+  that point instead of at the start.

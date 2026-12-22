@@ -47,6 +47,19 @@ besides bumping the version and running the install and `kit:sync`.
   1.0 writes a text key. A warning does not fail the check. `checkPrimaryKeys` in `/sqlite/node`
   is the rule. `openDatabase` and `adoptBaseline` report a file whose keys differ from the
   baseline's in this (`warnings`, `keyDifferences`) and adopt it as before.
+- **D1's limits on Node** (#47, D39): `D1_LIMITS` in `/sqlite` holds D1's 100 bound parameters,
+  100 KB statement and 2 MB value or row, and `openDatabase` and `nodeDatabase` take them, or any
+  of `node:sqlite`'s limits, as `limits`. `temporaryDatabase` applies them by default.
+- **`openDatabase` takes `synchronous`** (#47, D39): `normal`, `full` or `extra`. The default is
+  `full` with `journalMode: "delete"`, and `normal` with WAL, as before.
+- **`openDatabase` no longer creates a file that went away while it was opened** (#47, D39): it
+  refuses it as `absent`.
+- **A retry copies the file again when it changed** (D39): `openDatabase` reused the pre-migration
+  copy of an earlier attempt, without what was written since. It now keeps the earlier copy only
+  when the file still holds the same.
+- **A `locked` refusal** (#47, D39) from `openDatabase` when another connection keeps the file
+  from being read or switched to the journal mode, with the next step in `describeRefusal`.
+- **A batch that only reads no longer takes the write lock** on Node (#47, D39).
 
 ### Upgrade
 
@@ -61,6 +74,17 @@ besides bumping the version and running the install and `kit:sync`.
 - **`check-migrations` prints a warning for each primary key that can hold NULL.** Nothing has
   to change. To clear one, write `NOT NULL` on the key in a migration that is not applied yet,
   or in the table's next rebuild; never edit an applied migration.
+- **A Node test on `temporaryDatabase` can now fail with "too many SQL variables" or "string or
+  blob too big".** The statement would have failed on D1: split it with `chunkRows`, or store
+  less in one value. A test that means to exceed D1's limits, or an app that never runs on D1,
+  passes `limits: {}`. A `describeDatabaseContract` run on `temporaryDatabase` sets
+  `limitsBoundParameters: true`.
+- **An app with `journalMode: "delete"`** now syncs every commit to disk, and writes are slower.
+  A power loss can still undo a commit made just before it, when the journal's removal had not
+  reached the disk: `synchronous: "extra"` waits for that too. `"normal"` keeps the old behaviour.
+- **An app that switches on `refusal.kind`** adds `locked`. It replaces an error thrown when the
+  journal mode could not be switched or the file was locked while it was opened, and an
+  `unreadable` refusal for a file that was only locked.
 - A `--rows` file that only gives a row to a table with a `CHECK (x IN (…))` can go, if the check
   passes without it.
 

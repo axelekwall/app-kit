@@ -7,7 +7,7 @@
 export type { AppDatabase } from "./database.ts"
 export { ConstraintViolation, constraintViolationOf, type ConstraintKind } from "./constraint.ts"
 export { changedRows, isStaleRevision, nextRevision } from "./guards.ts"
-export { chunkRows, MAX_BOUND_PARAMETERS } from "./limits.ts"
+export { chunkRows, D1_LIMITS, MAX_BOUND_PARAMETERS } from "./limits.ts"
 export { compareMigrationNames, migrationsBefore, MIGRATIONS_TABLE } from "./migrations.ts"
 export {
   checkHistory,

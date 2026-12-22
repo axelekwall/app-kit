@@ -13,6 +13,8 @@ export interface Token {
   readonly end: number
 }
 
+const WORD = /[A-Za-z0-9_$\u0080-￿]+/y
+
 /** The tokens of `sql`, without whitespace and comments. */
 export function tokenize(sql: string): Token[] {
   const tokens: Token[] = []
@@ -49,8 +51,8 @@ export function tokenize(sql: string): Token[] {
       push(char === "'" ? "string" : "quoted", index, end)
       index = end
     } else if (/[A-Za-z_\u0080-￿]/.test(char)) {
-      const match = /^[A-Za-z0-9_$\u0080-￿]+/.exec(sql.slice(index, index + 256))
-      const end = index + (match?.[0].length ?? 1)
+      WORD.lastIndex = index
+      const end = index + (WORD.exec(sql)?.[0].length ?? 1)
       push("word", index, end)
       index = end
     } else if (/[0-9]/.test(char) || (char === "." && /[0-9]/.test(next))) {
@@ -74,4 +76,30 @@ export function identifierName(token: Token): string {
   const close = token.text.startsWith("[") ? "]" : (token.text[0] ?? "")
   const inner = token.text.slice(1, token.text.endsWith(close) ? -1 : undefined)
   return close === "]" ? inner : inner.replaceAll(`${close}${close}`, close)
+}
+
+/** A statement's tokens after a leading `WITH … AS (…)` clause, from the statement it prefixes. */
+export function withoutCte(tokens: readonly Token[]): readonly Token[] {
+  const word = (index: number) =>
+    tokens[index]?.kind === "word" ? tokens[index].text.toUpperCase() : null
+  /** The index after the closing parenthesis of the group that opens at `index`. */
+  const afterGroup = (index: number): number => {
+    let depth = 0
+    for (let at = index; at < tokens.length; at++) {
+      if (tokens[at]?.text === "(") depth++
+      else if (tokens[at]?.text === ")" && --depth === 0) return at + 1
+    }
+    return tokens.length
+  }
+  if (word(0) !== "WITH") return tokens
+  let at = word(1) === "RECURSIVE" ? 2 : 1
+  for (;;) {
+    // name [(columns)] AS [[NOT] MATERIALIZED] (select)
+    at++
+    if (tokens[at]?.text === "(") at = afterGroup(at)
+    while (at < tokens.length && tokens[at]?.text !== "(") at++
+    at = afterGroup(at)
+    if (tokens[at]?.text !== ",") return tokens.slice(at)
+    at++
+  }
 }
