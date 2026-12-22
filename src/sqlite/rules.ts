@@ -16,6 +16,7 @@ export type MigrationRule =
   | "history"
   | "replay"
   | "untestable"
+  | "nullable-primary-key"
 
 export interface MigrationProblem {
   readonly rule: MigrationRule

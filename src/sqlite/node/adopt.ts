@@ -7,6 +7,7 @@ import {
   describeSchema,
   DRIZZLE_JOURNAL_TABLE,
   firstSchemaDifference,
+  keyDifferences,
 } from "./schema.ts"
 
 /** The baseline migration itself fails on an empty database. */
@@ -18,7 +19,16 @@ export class BaselineError extends Error {
 
 export type Adoption =
   /** The baseline is recorded as applied and Drizzle's journal is gone. */
-  | { readonly kind: "adopted"; readonly baseline: string }
+  | {
+      readonly kind: "adopted"
+      readonly baseline: string
+      /**
+       * Primary-key columns that can hold NULL on one side only, one sentence
+       * each. Reported rather than refused: Drizzle Kit 0.x wrote NOT NULL on
+       * a text key and 1.0 leaves it off, so most files from before a squash differ.
+       */
+      readonly keyDifferences: readonly string[]
+    }
   /** The file already has `d1_migrations`, or holds no tables: nothing to adopt. */
   | { readonly kind: "not-needed" }
   /** The file's schema is not the baseline's. Nothing was changed. */
@@ -41,16 +51,23 @@ export function needsAdoption(file: DatabaseSync): boolean {
  * the file.
  */
 export function baselineDifference(file: DatabaseSync, baseline: Migration): string | null {
-  const scratch = new DatabaseSync(":memory:")
+  return withBaseline(baseline, (expected) =>
+    firstSchemaDifference(describeSchema(file), describeSchema(expected)),
+  )
+}
+
+/** Runs `compare` on an in-memory database holding only what `baseline` creates. */
+function withBaseline<T>(baseline: Migration, compare: (expected: DatabaseSync) => T): T {
+  const expected = new DatabaseSync(":memory:")
   try {
     try {
-      scratch.exec(baseline.sql)
+      expected.exec(baseline.sql)
     } catch (error) {
       throw new BaselineError(baseline.name, error)
     }
-    return firstSchemaDifference(describeSchema(file), describeSchema(scratch))
+    return compare(expected)
   } finally {
-    scratch.close()
+    expected.close()
   }
 }
 
@@ -75,11 +92,12 @@ export function adoptBaseline(file: DatabaseSync, baseline: Migration): Adoption
       file.exec("COMMIT")
       return { kind: "different", difference }
     }
+    const keys = withBaseline(baseline, (expected) => keyDifferences(file, expected))
     file.exec(CREATE_MIGRATIONS_TABLE)
     file.prepare(`INSERT INTO "${MIGRATIONS_TABLE}" (name) VALUES (?)`).run(baseline.name)
     file.exec(`DROP TABLE IF EXISTS "${DRIZZLE_JOURNAL_TABLE}"`)
     file.exec("COMMIT")
-    return { kind: "adopted", baseline: baseline.name }
+    return { kind: "adopted", baseline: baseline.name, keyDifferences: keys }
   } catch (error) {
     if (file.isTransaction) file.exec("ROLLBACK")
     throw error

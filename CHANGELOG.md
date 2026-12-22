@@ -38,11 +38,31 @@ besides bumping the version and running the install and `kit:sync`.
   `/server`. `uqr` is a dependency, for the Access page's QR code.
 - **The `Active:` line names the agent only** (D37), in the shared block: `Active: Claude Code.`
   or `Active: none.`, never a machine, a folder or a session.
+- **`check-migrations` holds the history locally too** (#45, D38): without `--base`, to the
+  merge-base with `origin/main`, where that ref exists. It prints what the history was held to,
+  or why it was not checked.
+- **`check-migrations` seeds a table with `CHECK (x IN (…))`** (#45, D38) with a value from the
+  list, so the table no longer needs a row in the `--rows` file.
+- **`check-migrations` warns about a primary key that can hold NULL** (#45, D38), as Drizzle Kit
+  1.0 writes a text key. A warning does not fail the check. `checkPrimaryKeys` in `/sqlite/node`
+  is the rule. `openDatabase` and `adoptBaseline` report a file whose keys differ from the
+  baseline's in this (`warnings`, `keyDifferences`) and adopt it as before.
 
 ### Upgrade
 
 - After `kit:sync`, trim any `Active:` line in the app's plans that names a machine, a folder
   or a session to the agent's name, or to `Active: none.`.
+- **`verify` now fails locally on a changed, removed or out-of-order migration**, in a checkout
+  with an `origin/main`. It compares with the commit the branch started from, so a migration
+  merged since is still found only by CI. On a branch that squashes the migrations, run it as
+  `APP_KIT_MIGRATIONS_SQUASH=1 vp run verify`; the pull request still needs its label. On a
+  branch stacked above a squash, name the branch below instead:
+  `APP_KIT_MIGRATIONS_BASE=<branch> vp run verify`.
+- **`check-migrations` prints a warning for each primary key that can hold NULL.** Nothing has
+  to change. To clear one, write `NOT NULL` on the key in a migration that is not applied yet,
+  or in the table's next rebuild; never edit an applied migration.
+- A `--rows` file that only gives a row to a table with a `CHECK (x IN (…))` can go, if the check
+  passes without it.
 
 - In `pnpm-workspace.yaml`, set the catalog's `vite-plus` to `1.10.0` and its `vite` to
   `npm:@voidzero-dev/vite-plus-core@8.4.2000` in the same change, then `pnpm install`.

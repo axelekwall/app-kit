@@ -675,7 +675,8 @@ Inside D19 and D20, for `openDatabase` and `adoptBaseline` in `/sqlite/node`:
 
 ## D26 — The migration check's details
 
-**Date:** 2026-12-02 · **Status:** accepted-by-default
+**Date:** 2026-12-02 · **Status:** accepted-by-default · Amended by D38: a default
+base, a value from an `IN` list, warnings
 
 Inside D20, for `app-kit check-migrations`:
 
@@ -1063,3 +1064,34 @@ rule, asked agents to write the machine they ran on into a plan.
   no line. A fixture that needs an app name makes one up.
 - **Not a pre-commit hook.** The test runs in `verify`, before every commit and in CI, which is
   where the repository's other guards live.
+
+## D38 — `check-migrations`: the default base, `IN` lists and nullable keys
+
+**Date:** 2026-12-22 · **Status:** accepted-by-default
+
+Issue #45, items 2 to 4 ([plan](plans/v0.4.0.md)).
+
+- **Without `--base`, the base is the merge-base of `HEAD` and `refs/remotes/origin/main`.** The
+  merge-base rather than `origin/main` itself, so a migration merged since the branch started is
+  not reported as removed. CI still compares with the pull request's current base.
+- **No default base is not a failure.** Outside a git repository, without an `origin/main`, with
+  no common commit (a shallow clone), or with a folder outside the repository, the history rule
+  is skipped, as it was before, and the output says why. An explicit `--base` that cannot be read
+  is still refused.
+- **`--squash` and `APP_KIT_MIGRATIONS_SQUASH=1` apply to the default base too.** Without that, a
+  squash branch could not pass its own `verify` locally. With no base at all they are refused.
+- **A value from an `IN` list is tried last**, after the generated rows of D26, so a table that
+  already took one is seeded as before. Only plain string and number literals count. The insert
+  decides whether the value was right: the check's own expression is not interpreted.
+- **A primary key that can hold NULL is a warning, not a problem.** Drizzle Kit 1.0 writes a
+  text key without `NOT NULL` even with `.notNull()`, so every app's applied migrations have
+  them, app-kit's `migrations/auth/` too, and an applied migration cannot be edited. As a
+  problem, the rule would fail unchanged histories. It reads the schema after the last
+  migration, so a later rebuild with `NOT NULL` clears it.
+- **The rule covers any key SQLite lets hold NULL**, not only text and blob ones: SQLite reports
+  that itself, and a composite or `INT` key has the same hole. An `INTEGER PRIMARY KEY`, a
+  `STRICT` table and a `WITHOUT ROWID` table do not.
+- **Adoption reports the same difference and does not refuse it.** Kit 0.x wrote `NOT NULL` on
+  those keys, so `describeSchema` comparing it would refuse every file from before a squash onto
+  a Kit 1.0 baseline. The adoption returns it instead: `keyDifferences` from `adoptBaseline`,
+  `warnings` from `openDatabase`.

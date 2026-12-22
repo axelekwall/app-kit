@@ -36,9 +36,10 @@ export function appTables(file: DatabaseSync): string[] {
  * plus what the pragmas do not report, read from its SQL clause by clause:
  * each column's COLLATE, ON CONFLICT and generated expression, the CHECK
  * expressions, and DEFERRABLE on foreign keys. Column order is not compared,
- * nor `NOT NULL` on a primary-key column, nor whether a plain unique index on
- * columns is a named index or a constraint. A virtual table, a trigger and a
- * view are compared by their whole SQL.
+ * nor `NOT NULL` on a primary-key column (`nullableKeyColumns` reports that
+ * on its own), nor whether a plain unique index on columns is a named index or
+ * a constraint. A virtual table, a trigger and a view are compared by their
+ * whole SQL.
  */
 export function describeSchema(file: DatabaseSync): Map<string, string> {
   const described = new Map<string, string>()
@@ -64,6 +65,56 @@ export function describeSchema(file: DatabaseSync): Map<string, string> {
     // Indexes are part of their table's description.
   }
   return described
+}
+
+/** A column named with its table, `note.id`. */
+export interface KeyColumn {
+  readonly table: string
+  readonly column: string
+}
+
+/**
+ * The primary-key columns that can hold NULL, by `<table>.<column>` in lower
+ * case. SQLite allows it in every key but an `INTEGER PRIMARY KEY`, which is
+ * the rowid and has no index of its own, and those of a STRICT or WITHOUT
+ * ROWID table, which it reports as NOT NULL.
+ */
+export function nullableKeyColumns(file: DatabaseSync): Map<string, KeyColumn> {
+  const found = new Map<string, KeyColumn>()
+  const tables = file
+    .prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table'")
+    .all()
+    .map((row) => String(row.name))
+    .filter((name) => !name.startsWith("sqlite_") && !BOOKKEEPING.has(name))
+  for (const table of tables) {
+    const indexes = file.prepare(`PRAGMA index_list(${quote(table)})`).all()
+    if (!indexes.some((index) => index.origin === "pk")) continue
+    for (const column of file.prepare(`PRAGMA table_xinfo(${quote(table)})`).all()) {
+      if (Number(column.pk) === 0 || Number(column.notnull) !== 0) continue
+      const name = String(column.name)
+      found.set(`${table}.${name}`.toLowerCase(), { table, column: name })
+    }
+  }
+  return found
+}
+
+/**
+ * Where a file and the baseline it is adopted onto disagree on whether a
+ * primary-key column can hold NULL, one sentence each.
+ */
+export function keyDifferences(file: DatabaseSync, baseline: DatabaseSync): string[] {
+  const inFile = nullableKeyColumns(file)
+  const inBaseline = nullableKeyColumns(baseline)
+  const sentences: string[] = []
+  for (const [key, { table, column }] of [...inFile, ...inBaseline]) {
+    if (inFile.has(key) === inBaseline.has(key)) continue
+    sentences.push(
+      inFile.has(key)
+        ? `${table}.${column} can hold NULL in the file and is NOT NULL in the baseline`
+        : `${table}.${column} is NOT NULL in the file and can hold NULL in the baseline`,
+    )
+  }
+  return sentences.toSorted()
 }
 
 /**
@@ -277,7 +328,7 @@ function columnsKey(columns: readonly string[]): string {
 }
 
 /** The comma-separated definitions inside the parenthesis that opens at `open`. */
-function splitTopLevel(tokens: readonly Token[], open: number): Token[][] {
+export function splitTopLevel(tokens: readonly Token[], open: number): Token[][] {
   const items: Token[][] = [[]]
   let depth = 0
   for (let index = open + 1; index < tokens.length; index++) {

@@ -95,6 +95,12 @@ export interface OpenedDatabase<R extends AnyRelations = EmptyRelations> {
   readonly applied: readonly string[]
   /** The baseline this open adopted the file onto, if it did. */
   readonly adopted: string | null
+  /**
+   * What the adoption found and did not refuse, one sentence each: primary
+   * keys that can hold NULL in only one of the file and the baseline. The app
+   * logs them.
+   */
+  readonly warnings: readonly string[]
   /** Where the pre-migration copy went, if one was taken. */
   readonly backup: string | null
 }
@@ -130,13 +136,17 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
       if (refusal !== null) throw new RefusedWhileMigrating(refusal)
     })
     let adopted: string | null = null
+    let warnings: readonly string[] = []
     const baseline = known[0]
     if (baseline !== undefined) {
       const adoption = adoptBaseline(file, baseline)
       if (adoption.kind === "different") {
         throw new RefusedWhileMigrating(notAdoptable(path, adoption.difference))
       }
-      if (adoption.kind === "adopted") adopted = adoption.baseline
+      if (adoption.kind === "adopted") {
+        adopted = adoption.baseline
+        warnings = adoption.keyDifferences
+      }
     } else if (needsAdoption(file)) {
       throw new RefusedWhileMigrating(notAdoptable(path, null))
     }
@@ -165,7 +175,7 @@ export function openDatabase<R extends AnyRelations = EmptyRelations>(
     }
     return {
       ok: true,
-      value: { db: nodeDatabase<R>(file, config), path, applied, adopted, backup },
+      value: { db: nodeDatabase<R>(file, config), path, applied, adopted, warnings, backup },
     }
   } catch (problem) {
     file.close()

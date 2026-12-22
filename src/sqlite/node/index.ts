@@ -17,4 +17,4 @@ export {
   type OpenOptions,
   type OpenResult,
 } from "./open.ts"
-export { replayMigrations, type ReplayOptions } from "./replay.ts"
+export { checkPrimaryKeys, replayMigrations, type ReplayOptions } from "./replay.ts"
