@@ -158,8 +158,8 @@ For each pull request: implement → the browser check, for a change with a UI, 
 against the running dev server for one with an HTTP surface → `vp run verify:full` → review
 your own diff (correctness, the app contract, the rules above) → a fresh-context review →
 `vp run verify:full` again if the reviews changed anything → commit → push → open the pull
-request → update the plan's progress log. Run `vp run verify` before every commit, and commit
-nothing that is red.
+request → the automated review, where one is declared → update the plan's progress log. Run
+`vp run verify` before every commit, and commit nothing that is red.
 
 **The fresh-context review.** After your own pass, hand the change's diff against the branch
 below (`main` for the first pull request) to a reviewer with a fresh context: a subagent, or a
@@ -169,13 +169,23 @@ your reading of the change tends to confirm it. Ask for ranked findings, each wi
 and consequence. Fix the valid ones in the pull request they belong to, and answer the rest
 with a one-line reason.
 
-No automated reviewer runs on pull requests, so your own pass and the fresh-context review are
-the only reviews before the owner's: make both real passes, not skims. Before handing over, run
-`node scripts/pr-reviews.ts` across the stack: fix valid findings in the pull request they
-belong to (restack with rebase and `--force-with-lease`), and answer invalid ones with a
-one-line reason. `node scripts/pr-reviews.ts [<pr>…] [--all] [--json]` lists unresolved review
-threads for the named pull requests, or for every open one; `node scripts/pr-reviews.ts reply
-<thread-id> <body>` answers one.
+**The automated review**, where there is one. The repository's own instructions, outside this
+block, or those of the workspace it is checked out in, declare it in one line of this form:
+`Automated review: <reviewer>. Request with <how>.` With such a line, ask the reviewer as it
+says, on each pull request, once the findings of your own pass and the fresh-context review are
+fixed or answered. Wait for its answer before handing over, up to 30 minutes for each request;
+after that, hand over and say in the stack summary that no answer came. Read the answer on the
+pull request, since not every reviewer leaves threads, and handle its findings like any review
+thread. Ask again only after a push that changes behaviour. Those instructions win where they say
+otherwise, and the repository's line wins over the workspace's. Without such a line, no automated
+reviewer runs: ask for none, and your own pass and the fresh-context review are the only reviews
+before the owner's. Either way, make both real passes, not skims.
+
+Before handing over, run `node scripts/pr-reviews.ts` across the stack: fix valid findings in the
+pull request they belong to (restack with rebase and `--force-with-lease`), and answer invalid
+ones with a one-line reason. `node scripts/pr-reviews.ts [<pr>…] [--all] [--json]` lists
+unresolved review threads for the named pull requests, or for every open one;
+`node scripts/pr-reviews.ts reply <thread-id> <body>` answers one.
 
 **The browser check.** Run the change in a browser against the worktree's own dev server and
 database (seeded where the repository can seed one), never another checkout's: at 1280 and 390
