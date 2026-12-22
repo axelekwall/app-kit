@@ -103,6 +103,47 @@ Until it lands, these points from it are settled:
   plus whatever the host snapshots.
 - **The same behavioural tests run against both adapters**, D1's in workerd.
 
+### Squashing into a baseline
+
+From a history of Drizzle Kit 0.x's flat files to one baseline in Kit 1.0's layout, in one pull
+request. It is for databases that Drizzle's own migrator tracked. One that already has a
+`d1_migrations` table, on either target, cannot be squashed this way: a file is refused as
+`newer-schema`, and on D1 the baseline would run against the existing tables.
+
+1. Release the last version on the old migrations, and run it against every database. A file is
+   adopted only when it holds the baseline's schema, so one that missed a migration is refused.
+2. Move `drizzle-orm` to app-kit's peer version, and `drizzle-kit` to the same one. In
+   `drizzle.config.ts`, point `schema` at one index file that exports every table
+   (`"./src/db/index.ts"`). A glob over a folder with an `index.ts` reads each table twice, and
+   Kit 1.0.0-rc.6 stops with "table name is a duplicate".
+3. Delete everything in the migrations folder: the `*.sql` files and `meta/`.
+4. Run `drizzle-kit generate --name baseline`, which writes
+   `migrations/<timestamp>_baseline/migration.sql` and its `snapshot.json`.
+5. Read the SQL and add what the Drizzle schema does not hold: triggers, virtual tables, and rows
+   the old migrations inserted. Write `NOT NULL` on text primary keys, which Kit leaves off;
+   adopting a file whose old keys lack it succeeds, with a warning.
+6. Run `APP_KIT_MIGRATIONS_SQUASH=1 vp run verify`. Put the label `squash-migrations` on the pull
+   request before the push that CI should pass: adding the label starts no run.
+7. Standalone: remove the call to Drizzle's migrator, so that `openDatabase` alone migrates. It
+   adopts each existing file at its next start, after a copy.
+
+An app that moves to D1 goes on from there, with writes stopped until the last step:
+
+1. With `INSERT` triggers in the schema, drop them in a migration of its own, after the squash,
+   and start the app once so that the file has it. On D1 they would run for every imported row,
+   and `d1-data push` only checks the file's.
+2. Stop the standalone app. Give a key to every row whose primary key is NULL: an adopted file can
+   hold one, and D1 refuses it under the baseline's `NOT NULL`. Create the D1 database and deploy
+   the Worker, which applies the migrations, where no traffic reaches it yet.
+3. Delete the rows the baseline inserted on D1: `d1-data push` refuses a database with rows.
+4. Run `app-kit d1-data push <file> <database-id>`, with `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID` set. It checks the count of every table it moves. **It does not move
+   virtual tables**, such as an FTS5 index, and says nothing about them.
+5. In the next migration, drop each virtual table and create it again, since the baseline's rows
+   may have reached it through a trigger, fill it from the ordinary ones, then create the triggers
+   again. Text stored only in a virtual table has to be copied to an ordinary one before the push.
+   Search a filled table on D1 with `MATCH`, then send the traffic to the Worker.
+
 ## Auth
 
 The model is one owner with many credentials. There is no user management, only keys that can
@@ -257,7 +298,9 @@ The shape is server-rendered auth pages plus a React SPA per app.
   the bundle bypasses the Host check and auth. Either the app shell is public (it holds no data;
   every app must then be checked for data built into its bundle), or `run_worker_first` sends
   every asset request through the Worker, at one invocation per file. The lean is a public shell,
-  after that check.
+  after that check. With `run_worker_first`, middleware that adds headers copies the response
+  first, `new Response(response.body, response)`: the headers of one from the assets binding
+  cannot be changed. `frameAncestorsNone` does this itself.
 
 ## Project layout
 
@@ -301,6 +344,29 @@ repository root (D16).
 - **No secrets to get started:** `vp run dev` runs with `AUTH=none`.
 - **Test data:** tests never open a database at a default path. They use typed factories and
   temporary databases, D1's from the Vitest integration.
+- **A Worker's entry module exports only its handler, functions and classes** (Durable Objects,
+  Workflows). workerd reads every named export as an entry point and does not start when one is
+  a string, a number, `null` or `undefined`. Keep constants in another module. A test that
+  imports the handler passes all the same, and so do `vp run dev` and the deploy's dry run.
+  After adding an export to the entry, run `vp run build`, then `vp preview`, and request a page:
+  preview fails to start with "Incorrect type for map entry".
+- **A request built in a test has no `Host` header:** `new Request(url)` does not set one in
+  workerd, and the Host check answers 403. Set `host` in its headers, or build it with
+  `authRequest` from `@axelekwall/app-kit/testing`.
+- **Test values for secrets:** `@cloudflare/vitest-plugin` warns "Missing required secrets" on
+  every run for a secret the Worker declares and the tests do not set. Set it in the plugin's
+  options, where it wins over a developer's `.dev.vars` and never reaches the dev server:
+
+  ```ts
+  cloudflareTest({
+    config: true,
+    miniflare: { bindings: { MASTER_KEY: "a-test-key-of-at-least-32-characters" } },
+  })
+  ```
+- **Drizzle Kit in a worktree inside the repository** fails with "File
+  '@axelekwall/app-kit/tsconfig.json' not found" while the outer checkout has no installed
+  dependencies: Kit also reads the outer checkout's `tsconfig.json`, whose `extends` resolves
+  there. Run `vp run setup` in the outer checkout, or put the worktree beside it.
 
 ## Build and CI
 
